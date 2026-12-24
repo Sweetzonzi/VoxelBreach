@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/media/icon_512.png" width="160" alt="VoxelBreach Logo" />
+</p>
+
 # VoxelBreach
 
 [中文文档](./README.md)
