@@ -106,17 +106,18 @@ public final class TaczBreachCompat {
             if (!TerrainVoxelDamage.isBlockCarvable(level, pos, state)) return;
 
             Vec3 hitLoc = hit.getLocation();
-            float damage = Math.max(1.0f, (float) mhGetDamage.invoke(ammo, hitLoc));
+            float rawDamage = Math.max(1.0f, (float) mhGetDamage.invoke(ammo, hitLoc));
+            float effectiveDamage = BreachDamageCurve.normalizeDamage(rawDamage, VoxelBreachServerConfig.projectileDamageScale());
             Vec3 velocity = (ammo instanceof Projectile proj) ? proj.getDeltaMovement() : Vec3.ZERO;
 
-            if (damage < 20.0f) {
+            if (effectiveDamage < 20.0f) {
                 if (!BreachBudgetGuard.tryAcquireLightHit(level, pos)) return;
             } else {
                 if (BreachBudgetGuard.acquireBlockBudget(level, 2) <= 0) return;
             }
 
             BreachDamageCurve.ProjectileParams params = BreachDamageCurve.evaluate(
-                damage, VoxelBreachServerConfig.projectileCarveScale(), false, false
+                effectiveDamage, VoxelBreachServerConfig.projectileCarveScale(), false, false
             );
             BreachCarveHelper.carveProjectilePenetration(
                 level, pos, state, hitLoc, velocity, hit.getDirection(),
