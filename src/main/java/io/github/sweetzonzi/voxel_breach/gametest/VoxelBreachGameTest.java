@@ -14,14 +14,14 @@ import net.minecraft.world.entity.projectile.SmallFireball;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * VoxelBreach 1.20.1 Forge 真服务端 GameTest：
+ * VoxelBreach 1.21.1 NeoForge 真服务端 GameTest：
  * 1. 原版爆炸（ExplosionEvent.Detonate）自动在外围存活砖块上雕刻微体素弹坑边缘；
  * 2. 原版烈焰弹命中自动留下微体素灼烧弹坑；
- * 3. 无 toBlow 暴露坑壁路径（模拟 SBW 0.8.9.2 CustomExplosion）正确沿空气-实心坑壁雕刻；
+ * 3. 无 toBlow 暴露坑壁路径（模拟 SBW CustomExplosion）正确沿空气-实心坑壁雕刻；
  * 4. 单 tick 预算上限与同方块轻武器连发冷却护栏生效；
  * 5. 数据包材质规则（cold_materials.json / metals.json）在服务端自动加载并调制方块热反应。
  */

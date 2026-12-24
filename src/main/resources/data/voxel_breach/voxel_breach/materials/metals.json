@@ -1,9 +1,9 @@
 {
   "blocks": [
-    "#forge:storage_blocks/iron",
-    "#forge:storage_blocks/copper",
-    "#forge:storage_blocks/gold",
-    "#forge:storage_blocks/netherite"
+    "#c:storage_blocks/iron",
+    "#c:storage_blocks/copper",
+    "#c:storage_blocks/gold",
+    "#c:storage_blocks/netherite"
   ],
   "heat_multiplier": 1.25
 }

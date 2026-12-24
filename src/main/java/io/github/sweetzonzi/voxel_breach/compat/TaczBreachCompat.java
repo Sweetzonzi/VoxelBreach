@@ -13,20 +13,20 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.EventPriority;
+import net.neoforged.bus.api.Event;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 
 /**
- * TaCZ（Timeless and Classics Zero，1.20.1）纯事件软兼容模块（零 Mixin、零编译期硬依赖）。
+ * TaCZ（Timeless and Classics Zero，1.21.1 NeoForge）纯事件软兼容模块（零 Mixin、零编译期硬依赖）。
  * <p>
  * 监听 {@code com.tacz.guns.api.event.server.AmmoHitBlockEvent}，通过统一的 {@link BreachDamageCurve}
  * 将距离衰减后的子弹伤害映射为微体素弹孔；若同时安装了 {@code tacz_ballistic} 且未开启强制覆写则自动礼让。
- * TaCZ 爆炸弹药走标准 Forge {@code ExplosionEvent.Detonate}，自动由 {@link VanillaBreachHandler} 承接。
+ * TaCZ 爆炸弹药走标准 NeoForge {@code ExplosionEvent.Detonate}，自动由 {@link VanillaBreachHandler} 承接。
  */
 public final class TaczBreachCompat {
 
@@ -65,7 +65,7 @@ public final class TaczBreachCompat {
             mhGetDamage = lookup.findVirtual(bulletClass, "getDamage", MethodType.methodType(float.class, Vec3.class));
 
             Class<? extends Event> eventClass = (Class<? extends Event>) rawEventClass;
-            MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, eventClass, TaczBreachCompat::onAmmoHitBlock);
+            NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, eventClass, TaczBreachCompat::onAmmoHitBlock);
             registered = true;
 
             if (taczBallisticLoaded) {

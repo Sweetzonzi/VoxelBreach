@@ -19,18 +19,18 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.AddReloadListenerEvent;
-import net.minecraftforge.event.entity.ProjectileImpactEvent;
-import net.minecraftforge.event.level.ExplosionEvent;
-import net.minecraftforge.event.level.LevelEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.AddReloadListenerEvent;
+import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
 
 /**
- * 原版与通用 Forge 事件联动处理器：
+ * 原版与通用 NeoForge 事件联动处理器：
  * <ul>
  *     <li>{@link AddReloadListenerEvent}：注册数据驱动材质规则重载监听器 {@link BreachMaterialRegistry}；</li>
- *     <li>{@link ExplosionEvent.Detonate}：在原版 TNT、苦力怕、末影水晶、床、凋灵及所有标准 Forge 爆炸
+ *     <li>{@link ExplosionEvent.Detonate}：在原版 TNT、苦力怕、末影水晶、床、凋灵及所有标准 NeoForge 爆炸
  *         （含 TaCZ 爆炸弹）的炸坑外围存活方块上雕刻参差焦黑红热弹坑边缘；对 SBW {@code CustomExplosion}
  *         自动路由至 {@link SbwBreachCompat}；</li>
  *     <li>{@link ProjectileImpactEvent}：原版大小火球/凋灵之首留下焦黑红热撞击坑，高速箭矢/三叉戟留下细小冷动能表皮弹痕；</li>
@@ -45,7 +45,7 @@ public final class VanillaBreachHandler {
     /**
      * 注册数据包材质规则重载监听器。
      *
-     * @param event Forge 数据包重载监听注册事件
+     * @param event NeoForge 数据包重载监听注册事件
      */
     @SubscribeEvent
     public static void onAddReloadListeners(AddReloadListenerEvent event) {
@@ -53,7 +53,7 @@ public final class VanillaBreachHandler {
     }
 
     /**
-     * 处理原版及通用 Forge 爆炸的外缘微体素雕刻。
+     * 处理原版及通用 NeoForge 爆炸的外缘微体素雕刻。
      *
      * @param event 爆炸引爆事件
      */
@@ -72,7 +72,7 @@ public final class VanillaBreachHandler {
 
         ExplosionRimCarver.carveFromToBlow(
             level,
-            explosion.getPosition(),
+            explosion.center(),
             explosion.getToBlow(),
             VoxelBreachServerConfig.explosionRimScale()
         );
@@ -126,7 +126,7 @@ public final class VanillaBreachHandler {
         if (projectile instanceof AbstractArrow) {
             if (!VoxelBreachServerConfig.isVanillaArrowChipEnabled()) return;
             double speedSqr = projectile.getDeltaMovement().lengthSqr();
-            if (speedSqr < 1.44) return; // 仅高速箭矢/满蓄力弓/弩/三叉戟留下表皮微痕
+            if (speedSqr < 1.44) return;
             if (!BreachBudgetGuard.tryAcquireLightHit(level, pos)) return;
             float speed = (float) Math.sqrt(speedSqr);
             float baseRadius = ((projectile instanceof ThrownTrident)

@@ -54,14 +54,13 @@ class VoxelBreachCoreTest {
             }
             """).getAsJsonObject();
 
-        var tagRule = BreachMaterialRegistry.parseRule(new ResourceLocation("test", "cold"), tagJson);
-        var exactRule = BreachMaterialRegistry.parseRule(new ResourceLocation("test", "blue_ice"), exactJson);
+        var tagRule = BreachMaterialRegistry.parseRule(ResourceLocation.fromNamespaceAndPath("test", "cold"), tagJson);
+        var exactRule = BreachMaterialRegistry.parseRule(ResourceLocation.fromNamespaceAndPath("test", "blue_ice"), exactJson);
         assertNotNull(tagRule);
         assertNotNull(exactRule);
         assertEquals(2, tagRule.targets().size());
         assertTrue(Float.isNaN(tagRule.values().depthMultiplier()));
 
-        // 具体方块 ID 覆盖 radius_multiplier，同时继承 tag 层的 heat_multiplier=0.0 与默认 depth_multiplier=1.0
         var resolved = BreachMaterialRegistry.resolveValues(List.of(tagRule.values()), List.of(exactRule.values()));
         assertEquals(0.75f, resolved.radiusMultiplier(), 1e-5f);
         assertEquals(1.0f, resolved.depthMultiplier(), 1e-5f);

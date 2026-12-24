@@ -4,16 +4,17 @@ import io.github.sweetzonzi.voxel_breach.compat.SbwBreachCompat;
 import io.github.sweetzonzi.voxel_breach.compat.TaczBreachCompat;
 import io.github.sweetzonzi.voxel_breach.compat.VanillaBreachHandler;
 import io.github.sweetzonzi.voxel_breach.config.VoxelBreachServerConfig;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.ModLoadingContext;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.config.ModConfig;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * VoxelBreach 模组入口（1.20.1 Forge）。
+ * VoxelBreach 模组入口（1.21.1 NeoForge）。
  * <p>
  * 基于 {@code VoxelCarve} 微体素破坏引擎，为原版爆炸与投射物、TaCZ 与 SuperbWarfare 提供开箱即用的
  * {@code 16×16×16} 地形破壁、弹孔穿透、焦黑烟熏与红热冷却效果。所有第三方联动均采用延迟软绑定，
@@ -29,13 +30,15 @@ public final class VoxelBreach {
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
     /**
-     * Forge 1.20.1 模组无参构造方法，由 FML 加载器反射调用。
+     * NeoForge 1.21.1 模组构造方法。
+     *
+     * @param modEventBus  模组生命周期事件总线
+     * @param modContainer 模组容器（用于注册配置）
      */
-    @SuppressWarnings("removal")
-    public VoxelBreach() {
-        ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, VoxelBreachServerConfig.SPEC);
+    public VoxelBreach(IEventBus modEventBus, ModContainer modContainer) {
+        modContainer.registerConfig(ModConfig.Type.SERVER, VoxelBreachServerConfig.SPEC);
 
-        MinecraftForge.EVENT_BUS.register(VanillaBreachHandler.class);
+        NeoForge.EVENT_BUS.register(VanillaBreachHandler.class);
 
         ModList modList = ModList.get();
         if (modList.isLoaded("tacz")) {

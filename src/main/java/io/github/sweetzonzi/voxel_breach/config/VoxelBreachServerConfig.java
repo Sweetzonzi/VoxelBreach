@@ -1,6 +1,6 @@
 package io.github.sweetzonzi.voxel_breach.config;
 
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 /**
  * VoxelBreach 服务端玩法配置（{@code voxel_breach-server.toml}，随存档保存）。
@@ -8,36 +8,36 @@ import net.minecraftforge.common.ForgeConfigSpec;
 public final class VoxelBreachServerConfig {
 
     /** 服务端配置规范。 */
-    public static final ForgeConfigSpec SPEC;
+    public static final ModConfigSpec SPEC;
 
     // ==================== 通用与原版 ====================
-    /** 是否启用原版及通用 Forge 爆炸的外围微体素弹坑边缘雕刻（默认 {@code true}）。 */
-    public static final ForgeConfigSpec.BooleanValue VANILLA_EXPLOSION_RIM;
+    /** 是否启用原版及通用 NeoForge 爆炸的外围微体素弹坑边缘雕刻（默认 {@code true}）。 */
+    public static final ModConfigSpec.BooleanValue VANILLA_EXPLOSION_RIM;
     /** 爆炸边缘微体素雕刻半径全局倍率（默认 {@code 1.0}）。 */
-    public static final ForgeConfigSpec.DoubleValue EXPLOSION_RIM_SCALE;
+    public static final ModConfigSpec.DoubleValue EXPLOSION_RIM_SCALE;
     /** 投射物微体素弹孔半径全局倍率，统一作用于原版、TaCZ 与 SuperbWarfare（默认 {@code 1.0}）。 */
-    public static final ForgeConfigSpec.DoubleValue PROJECTILE_CARVE_SCALE;
+    public static final ModConfigSpec.DoubleValue PROJECTILE_CARVE_SCALE;
     /** 是否启用原版火球（恶魂火球、烈焰弹、凋灵之首）微体素灼烧弹坑（默认 {@code true}）。 */
-    public static final ForgeConfigSpec.BooleanValue VANILLA_FIREBALL_CARVING;
+    public static final ModConfigSpec.BooleanValue VANILLA_FIREBALL_CARVING;
     /** 是否启用原版高速箭矢/三叉戟命中时的微小冷动能表皮弹痕（默认 {@code true}）。 */
-    public static final ForgeConfigSpec.BooleanValue VANILLA_ARROW_CHIP;
+    public static final ModConfigSpec.BooleanValue VANILLA_ARROW_CHIP;
 
     // ==================== 第三方联动开关 ====================
     /** 是否启用 TaCZ 枪械子弹微体素弹孔联动（默认 {@code true}）。 */
-    public static final ForgeConfigSpec.BooleanValue TACZ_ENABLED;
+    public static final ModConfigSpec.BooleanValue TACZ_ENABLED;
     /** 检测到 {@code tacz_ballistic} 时是否仍强制启用本模组的 TaCZ 联动（默认 {@code false}，自动礼让）。 */
-    public static final ForgeConfigSpec.BooleanValue TACZ_FORCE_WITH_BALLISTIC;
+    public static final ModConfigSpec.BooleanValue TACZ_FORCE_WITH_BALLISTIC;
     /** 是否启用 SuperbWarfare（SBW）投射物与自定义爆炸微体素联动（默认 {@code true}）。 */
-    public static final ForgeConfigSpec.BooleanValue SBW_ENABLED;
+    public static final ModConfigSpec.BooleanValue SBW_ENABLED;
 
     // ==================== 内部节流参数 ====================
     /** 单服务端 tick 最多允许本附属提交雕刻的方块预算。 */
-    public static final ForgeConfigSpec.IntValue MAX_CARVED_BLOCKS_PER_TICK;
+    public static final ModConfigSpec.IntValue MAX_CARVED_BLOCKS_PER_TICK;
     /** 同一方块受到轻武器连续命中的最小间隔 tick（默认 {@code 2}）。 */
-    public static final ForgeConfigSpec.IntValue SAME_BLOCK_HIT_COOLDOWN_TICKS;
+    public static final ModConfigSpec.IntValue SAME_BLOCK_HIT_COOLDOWN_TICKS;
 
     static {
-        ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
+        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
 
         builder.comment("Global & vanilla breaching settings").push("general");
         VANILLA_EXPLOSION_RIM = builder
