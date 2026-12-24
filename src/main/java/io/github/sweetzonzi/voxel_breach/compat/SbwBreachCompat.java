@@ -57,6 +57,7 @@ public final class SbwBreachCompat {
 
     private static @Nullable Class<?> customExplosionClass;
     private static @Nullable MethodHandle mhExplosionGetRadius;
+    private static volatile boolean explosionConfigResolved = false;
     private static @Nullable ForgeConfigSpec.BooleanValue sbwExplosionDestroyConfig;
 
     private SbwBreachCompat() {
@@ -93,19 +94,6 @@ public final class SbwBreachCompat {
             customExplosionClass = tryLoadClass("com.atsuishio.superbwarfare.tools.CustomExplosion");
             if (customExplosionClass != null) {
                 mhExplosionGetRadius = tryFindVirtual(lookup, customExplosionClass, "getRadius", float.class);
-            }
-
-            // 读取 SBW 自身的 ExplosionConfig.EXPLOSION_DESTROY 尊重服主防爆配置
-            Class<?> expConfigClass = tryLoadClass("com.atsuishio.superbwarfare.config.server.ExplosionConfig");
-            if (expConfigClass != null) {
-                try {
-                    Field f = expConfigClass.getField("EXPLOSION_DESTROY");
-                    Object val = f.get(null);
-                    if (val instanceof ForgeConfigSpec.BooleanValue bv) {
-                        sbwExplosionDestroyConfig = bv;
-                    }
-                } catch (Throwable ignored) {
-                }
             }
 
             Class<? extends Event> eventClass = (Class<? extends Event>) hitBlockEventClass;
@@ -146,7 +134,7 @@ public final class SbwBreachCompat {
         if (ceClass == null || !ceClass.isInstance(explosion)) return false;
         if (!VoxelBreachServerConfig.isSbwEnabled()) return true;
         if (!explosion.interactsWithBlocks()) return true;
-        if (sbwExplosionDestroyConfig != null && !safeReadBool(sbwExplosionDestroyConfig, true)) return true;
+        if (!isSbwExplosionDestroyEnabled()) return true;
 
         float scale = VoxelBreachServerConfig.explosionRimScale();
         if (!explosion.getToBlow().isEmpty()) {
@@ -204,7 +192,7 @@ public final class SbwBreachCompat {
             }
 
             // 大当量高爆弹/导弹/航弹即将触发 CustomExplosion，坑壁交由 ExplosionRimCarver 统一雕刻避免重复
-            boolean sbwDestroyOn = sbwExplosionDestroyConfig == null || safeReadBool(sbwExplosionDestroyConfig, true);
+            boolean sbwDestroyOn = isSbwExplosionDestroyEnabled();
             if (explosionRadius >= 1.8f && sbwDestroyOn) {
                 return;
             }
@@ -245,6 +233,24 @@ public final class SbwBreachCompat {
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    private static boolean isSbwExplosionDestroyEnabled() {
+        if (!explosionConfigResolved) {
+            explosionConfigResolved = true;
+            Class<?> expConfigClass = tryLoadClass("com.atsuishio.superbwarfare.config.server.ExplosionConfig");
+            if (expConfigClass != null) {
+                try {
+                    Field f = expConfigClass.getField("EXPLOSION_DESTROY");
+                    Object val = f.get(null);
+                    if (val instanceof ForgeConfigSpec.BooleanValue bv) {
+                        sbwExplosionDestroyConfig = bv;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return sbwExplosionDestroyConfig == null || safeReadBool(sbwExplosionDestroyConfig, true);
     }
 
     private static boolean safeReadBool(ForgeConfigSpec.BooleanValue val, boolean fallback) {

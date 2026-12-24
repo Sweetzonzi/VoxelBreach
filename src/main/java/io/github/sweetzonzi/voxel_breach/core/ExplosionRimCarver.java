@@ -143,10 +143,17 @@ public final class ExplosionRimCarver {
     }
 
     /**
-     * 计算单块爆炸外缘雕刻半径：紧贴坑壁内沿切入 0.35~0.90 格，按方块硬度与缩放倍率调制。
+     * 计算单块爆炸外缘雕刻半径：紧贴坑壁内沿切入 0.14~0.42 格，按方块硬度与缩放倍率调制，
+     * 避免把外围整块切穿成薄片。
+     *
+     * @param centerDist   方块中心到爆心的距离（格）
+     * @param craterRadius 爆炸有效半径（格）
+     * @param matMult      方块材质半径倍率
+     * @param scaleMult    配置缩放倍率
+     * @return 该方块的球形雕刻半径（米）
      */
     public static float computeRimBlockRadius(double centerDist, float craterRadius, float matMult, float scaleMult) {
-        float excess = Math.max(0.22f, Math.min(0.82f, (0.34f + 0.08f * Math.min(craterRadius, 6.0f)) * matMult * scaleMult));
+        float excess = Math.max(0.14f, Math.min(0.42f, (0.18f + 0.042f * Math.min(craterRadius, 5.0f)) * matMult * scaleMult));
         return (float) centerDist + excess - 0.50f;
     }
 
@@ -181,9 +188,9 @@ public final class ExplosionRimCarver {
         if (perBlockRadii.isEmpty()) return 0;
 
         int seed = hashOriginSeed(origin, level.getGameTime());
-        float scorch = Math.min(0.95f, 0.58f + 0.06f * Math.min(craterRadius, 6.0f));
-        float heat = Math.min(0.88f, 0.45f + 0.07f * Math.min(craterRadius, 6.0f));
-        VoxelCarveProfile profile = VoxelCarveProfile.rough(0.65f, seed)
+        float scorch = Math.min(0.92f, 0.52f + 0.06f * Math.min(craterRadius, 6.0f));
+        float heat = Math.min(0.76f, 0.36f + 0.055f * Math.min(craterRadius, 6.0f));
+        VoxelCarveProfile profile = VoxelCarveProfile.rough(0.48f, seed)
             .withScorch(scorch)
             .withHeat(heat);
         TerrainVoxelDamage.carveSpherePerBlock(level, origin, perBlockRadii, profile);
