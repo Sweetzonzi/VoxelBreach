@@ -73,17 +73,26 @@ class VoxelBreachCoreTest {
         var rifle = BreachDamageCurve.evaluate(12.0f, 1.0f, false, false);
         var sniper = BreachDamageCurve.evaluate(45.0f, 1.0f, true, false);
         var tank = BreachDamageCurve.evaluate(200.0f, 1.0f, true, false);
-        var mega = BreachDamageCurve.evaluate(5000.0f, 1.0f, true, false);
+        var highRpg = BreachDamageCurve.evaluate(600.0f, 1.0f, true, false);
+        var mega = BreachDamageCurve.evaluate(50000.0f, 1.0f, true, false);
         var incendiary = BreachDamageCurve.evaluate(8.0f, 1.0f, false, true);
 
         assertTrue(pistol.entryRadius() < rifle.entryRadius());
         assertTrue(rifle.entryRadius() < sniper.entryRadius());
         assertTrue(sniper.entryRadius() < tank.entryRadius());
+        assertTrue(tank.entryRadius() < highRpg.entryRadius(), "对数曲线在数百伤区间仍应保持平滑区分度");
         assertTrue(pistol.depth() < rifle.depth() && rifle.depth() < sniper.depth() && sniper.depth() < tank.depth());
         assertEquals(0f, pistol.heat(), 1e-6f, "手枪不应触发红热发光");
         assertTrue(sniper.heat() > 0f && tank.heat() > sniper.heat());
-        assertTrue(mega.entryRadius() <= 0.2101f && mega.depth() <= 2.601f, "极端高伤枪包应受软上限保护");
+        assertTrue(mega.entryRadius() <= 0.2151f && mega.depth() <= 2.601f, "极端高伤枪包应受软上限保护");
         assertTrue(incendiary.heat() >= 0.85f && incendiary.scorch() >= 0.72f, "燃烧弹应显著抬高焦黑与红热");
+
+        // 10 倍数值膨胀 RPG 整合包：50 伤手枪经 0.1 归一化后与原版 5 伤手枪完全一致
+        float rpgPistolEff = BreachDamageCurve.normalizeDamage(50.0f, 0.1f);
+        var rpgPistol = BreachDamageCurve.evaluate(rpgPistolEff, 1.0f, false, false);
+        assertEquals(pistol.entryRadius(), rpgPistol.entryRadius(), 1e-6f);
+        assertEquals(pistol.depth(), rpgPistol.depth(), 1e-6f);
+        assertEquals(0f, rpgPistol.heat(), 1e-6f);
     }
 
     @Test

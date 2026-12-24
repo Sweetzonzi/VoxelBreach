@@ -17,6 +17,8 @@ public final class VoxelBreachServerConfig {
     public static final ModConfigSpec.DoubleValue EXPLOSION_RIM_SCALE;
     /** 投射物微体素弹孔半径全局倍率，统一作用于原版、TaCZ 与 SuperbWarfare（默认 {@code 1.0}）。 */
     public static final ModConfigSpec.DoubleValue PROJECTILE_CARVE_SCALE;
+    /** 投射物伤害全局归一化缩放系数，用于适配高数值/RPG 整合包（默认 {@code 1.0}，如 10 倍伤害包填 {@code 0.1}）。 */
+    public static final ModConfigSpec.DoubleValue PROJECTILE_DAMAGE_SCALE;
     /** 是否启用原版火球（恶魂火球、烈焰弹、凋灵之首）微体素灼烧弹坑（默认 {@code true}）。 */
     public static final ModConfigSpec.BooleanValue VANILLA_FIREBALL_CARVING;
     /** 是否启用原版高速箭矢/三叉戟命中时的微小冷动能表皮弹痕（默认 {@code true}）。 */
@@ -49,6 +51,9 @@ public final class VoxelBreachServerConfig {
         PROJECTILE_CARVE_SCALE = builder
             .comment("Global radius multiplier for projectile bullet holes and impacts across vanilla, TaCZ, and SuperbWarfare (default: 1.0)")
             .defineInRange("projectileCarveScale", 1.0, 0.2, 3.0);
+        PROJECTILE_DAMAGE_SCALE = builder
+            .comment("Global damage normalization scale applied before the damage curve (default: 1.0; set e.g. 0.1 for 10x RPG damage modpacks)")
+            .defineInRange("projectileDamageScale", 1.0, 0.001, 10.0);
         VANILLA_FIREBALL_CARVING = builder
             .comment("Carve scorched glowing impact craters for Ghast fireballs, Blaze fireballs, and Wither skulls (default: true)")
             .define("fireballCarving", true);
@@ -97,6 +102,11 @@ public final class VoxelBreachServerConfig {
     /** @return 投射物微体素弹孔半径全局倍率 */
     public static float projectileCarveScale() {
         return SPEC.isLoaded() ? PROJECTILE_CARVE_SCALE.get().floatValue() : 1.0f;
+    }
+
+    /** @return 投射物伤害全局归一化缩放系数 */
+    public static float projectileDamageScale() {
+        return SPEC.isLoaded() ? PROJECTILE_DAMAGE_SCALE.get().floatValue() : 1.0f;
     }
 
     /** @return 是否启用原版火球与凋灵之首雕刻 */

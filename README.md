@@ -36,6 +36,7 @@
 | `general.explosionRimCarving` | `true` | 原版与通用爆炸的边缘微体素雕刻 |
 | `general.explosionRimScale` | `1.0` | 爆炸边缘雕刻半径全局倍率（`0.2 ~ 3.0`） |
 | `general.projectileCarveScale` | `1.0` | 投射物弹孔尺寸全局倍率，统一作用于原版、TaCZ 与 SuperbWarfare（`0.2 ~ 3.0`） |
+| `general.projectileDamageScale` | `1.0` | 投射物伤害全局归一化缩放系数，适配高数值/RPG 整合包（`0.001 ~ 10.0`，例如 10 倍伤害包填 `0.1`） |
 | `general.fireballCarving` | `true` | 恶魂火球、烈焰弹、凋灵之首的灼烧弹坑 |
 | `general.arrowChipCarving` | `true` | 高速箭矢/三叉戟的表皮动能崩痕 |
 | `compat.taczEnabled` | `true` | 启用 TaCZ 枪械联动 |

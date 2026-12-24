@@ -227,14 +227,15 @@ public final class SbwBreachCompat {
                 return;
             }
 
-            if (damage < 25.0f) {
+            float effectiveDamage = BreachDamageCurve.normalizeDamage(damage, VoxelBreachServerConfig.projectileDamageScale());
+            if (effectiveDamage < 25.0f) {
                 if (!BreachBudgetGuard.tryAcquireLightHit(level, pos)) return;
             } else {
                 if (BreachBudgetGuard.acquireBlockBudget(level, 3) <= 0) return;
             }
 
             BreachDamageCurve.ProjectileParams params = BreachDamageCurve.evaluate(
-                damage, VoxelBreachServerConfig.projectileCarveScale(), penetrating, fiery
+                effectiveDamage, VoxelBreachServerConfig.projectileCarveScale(), penetrating, fiery
             );
             BreachCarveHelper.carveProjectilePenetration(
                 level, pos, state, hitVec, projectile.getDeltaMovement(), face,

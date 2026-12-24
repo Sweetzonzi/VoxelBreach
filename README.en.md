@@ -36,6 +36,7 @@ Located in `<world>/serverconfig/voxel_breach-server.toml`:
 | `general.explosionRimCarving` | `true` | Carve scorched sub-voxel rims on surviving blocks around explosions |
 | `general.explosionRimScale` | `1.0` | Global radius multiplier for explosion rim carving (`0.2 ~ 3.0`) |
 | `general.projectileCarveScale` | `1.0` | Global radius multiplier for projectile bullet holes across vanilla, TaCZ, and SuperbWarfare (`0.2 ~ 3.0`) |
+| `general.projectileDamageScale` | `1.0` | Global damage normalization multiplier applied before the log curve (`0.001 ~ 10.0`, e.g. `0.1` for 10x RPG damage packs) |
 | `general.fireballCarving` | `true` | Carve glowing craters for Ghast fireballs, Blaze fireballs, and Wither skulls |
 | `general.arrowChipCarving` | `true` | Carve subtle kinetic chips for fast arrows and tridents |
 | `compat.taczEnabled` | `true` | Enable TaCZ firearm integration |
