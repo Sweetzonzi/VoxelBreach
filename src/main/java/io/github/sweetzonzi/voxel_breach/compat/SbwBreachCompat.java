@@ -159,7 +159,7 @@ public final class SbwBreachCompat {
         float scale = VoxelBreachServerConfig.explosionRimScale();
         Vec3 origin = explosion.center();
         if (!explosion.getToBlow().isEmpty()) {
-            ExplosionRimCarver.carveFromToBlow(level, origin, explosion.getToBlow(), scale);
+            ExplosionRimCarver.peelAndCarveToBlow(level, origin, explosion.getToBlow(), scale);
         } else {
             float radius = explosion.radius();
             if (radius >= 0.75f) {

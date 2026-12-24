@@ -32,10 +32,16 @@ io.github.sweetzonzi.voxel_breach/
 ├── core/
 │   ├── BreachMaterialRegistry.java  # data/<ns>/voxel_breach/materials/*.json 重载监听器（具体 ID > #tag，逐字段覆写）
 │   ├── BreachMaterialHelper.java    # 连续硬度+防爆基线曲线 × 数据包材质倍率
-│   ├── BreachDamageCurve.java       # 统一投射物伤害 → 半径/钻深/焦黑/红热连续曲线（带软上限）
+│   ├── BreachDamageCurve.java       # 统一投射物伤害 → 半径/钻深/焦黑/红热对数曲线（带软上限与伤害归一化）
 │   ├── BreachBudgetGuard.java       # 按维度 tick 预算与轻武器同块冷却（内部护栏）
-│   ├── ExplosionRimCarver.java      # 标准爆炸边缘（含 toBlow）与无 toBlow 预清场爆炸外壳雕刻
+│   ├── ExplosionRimCarver.java      # toBlow 剥壳 + 空腔法线平滑雕刻（含无 toBlow 回退路径）
 │   └── BreachCarveHelper.java       # 统一单点/短穿透线段雕刻封装，自动调用 VoxelCarve API
+├── client/
+│   └── ClientDecalGuard.java        # 客户端判断弹孔粒子附着方块是否存在微体素损伤
+├── mixin/
+│   ├── VoxelBreachMixinPlugin.java  # 按 modId 加载检查的 IMixinConfigPlugin（仅安装 SBW/TaCZ 时启用对应 Mixin）
+│   ├── SbwBulletDecalMixin.java     # SBW BulletDecalParticle 可选客户端 Mixin（雕空时隐藏遮挡贴图）
+│   └── TaczBulletHoleMixin.java     # TaCZ BulletHoleParticle 可选客户端 Mixin（雕空时隐藏遮挡贴图）
 ├── compat/
 │   ├── VanillaBreachHandler.java    # AddReloadListenerEvent / ExplosionEvent.Detonate / ProjectileImpactEvent / LevelEvent.Unload
 │   ├── TaczBreachCompat.java        # TaCZ AmmoHitBlockEvent 零依赖 MethodHandles 软绑定（自动礼让 tacz_ballistic）
@@ -46,7 +52,7 @@ io.github.sweetzonzi.voxel_breach/
 
 ## 关键约定
 
-1. **零 Mixin、零硬依赖**：第三方联动一律走 NeoForge EventBus 动态注册 + `MethodHandles.publicLookup()`，不得引入 TaCZ / SBW 的编译期依赖或 Mixin。
+1. **零原版 Mixin、零硬依赖**：事件联动一律走 NeoForge EventBus 动态注册 + `MethodHandles.publicLookup()`；弹孔贴图抑制仅通过 `VoxelBreachMixinPlugin` 按 `modId` 加载 SBW/TaCZ 专属客户端粒子 Mixin（`require = 0`），不污染原版通用粒子路径。
 2. **职责边界**：材质换算与伤害曲线留在 `VoxelBreach`，`VoxelCarve` 保持纯几何引擎与黑白名单硬闸门。
 3. **SBW 1.21.1 跨快照适配**：`0.8.9-snapshot` 使用 `ProjectileEntity#getDamage` / `FastThrowableProjectile.damage`，新版使用 `IBulletProperties`；`SbwBreachCompat` 按顺序探测并直接通过 MC 1.21.1 原生 `explosion.center()` 与 `explosion.radius()` 处理 `CustomExplosion`。
 4. **GameTest 批次隔离**：涉及状态或预算修改的用例各自独立 `@GameTest(batch = ...)`，避免同批并发污染。
