@@ -27,12 +27,12 @@
   - **Fireballs & Wither Skulls**: Ghast fireballs, Blaze fireballs, and Wither skulls carve hot, glowing craters that cool down into scorched stone.
   - **High-Speed Arrows & Tridents**: Fast impacts leave subtle cold kinetic chips on block surfaces.
 - **TaCZ (Timeless and Classics Zero) Soft Compatibility**
-  - Automatically carves bullet holes scaled by a unified logarithmic damage curve, with hot/glowing edges for heavy rounds, and cleanly hides flat bullet-hole decals on carved blocks so 3D holes stay unobstructed (uncarvable blocks keep their original decals).
+  - Automatically carves bullet holes scaled by a unified logarithmic damage curve, with hot/glowing edges for heavy rounds, **sub-voxel-measured wall-penetration through-flight with damage/velocity attenuation** (already carved holes let subsequent shots pass cleanly; blind holes allow progressive breaching), and cleanly hides flat bullet-hole decals on carved blocks (uncarvable blocks keep their original decals).
   - Automatically yields when `tacz_ballistic` is present to avoid duplicate carving (overridable in config).
 - **SuperbWarfare (SBW) Soft Compatibility**
-  - Supports public `0.8.8`, `0.8.9.2`, and `0.8.10+` out of the box, covering kinetic projectiles, penetrating rounds, incendiary/dragon-breath rounds, `CustomExplosion` directional skin-peeling craters, and automatic decal suppression on carved holes.
+  - Supports public `0.8.8`, `0.8.9.2`, and `0.8.10+` out of the box, covering kinetic wall-penetration rounds, penetrating rounds, incendiary/dragon-breath rounds, **25mm/30mm autocannon AP micro-voxel piercing**, **laser/ray beam penetration with continuous sweep trenching**, `VoxelFieldCarve` shared-corner exposed crater rims for `CustomExplosion`, and automatic decal suppression on carved holes.
 - **Zero Vanilla Mixins & Zero Hard Dependencies**
-  - Built on event listeners, runtime `MethodHandles` soft bindings, and optional per-mod client decal Mixins gated by `IMixinConfigPlugin` (never loaded when TaCZ/SBW are absent, zero hooks into vanilla particle paths). Works standalone in vanilla worlds.
+  - Built on event listeners, runtime `MethodHandles` soft bindings, and optional per-mod Mixins gated by `IMixinConfigPlugin` (decal suppression, autocannon AP, and ray beams — never loaded when TaCZ/SBW are absent, zero hooks into vanilla particle paths). Works standalone in vanilla worlds.
 - **Continuous Material Baseline + Data-Driven Overrides**
   - All vanilla and modded blocks automatically scale smoothly from their hardness (`destroySpeed`) and blast resistance (`explosionResistance`).
   - Customize radius, depth, or heat multipliers for any block ID or `#tag` via `data/<namespace>/voxel_breach/materials/*.json`, alongside VoxelCarve's `#voxel_carve:uncarvable` / `#voxel_carve:carvable` block filters and progressive recovery.
@@ -57,6 +57,9 @@ Located in `<world>/serverconfig/voxel_breach-server.toml`:
 | `general.projectileSurfaceStyle` | `CHIPPED` | Default fracture style for projectile bullet holes and impacts (`STANDARD` / `CHIPPED` / `BLOCKY`) |
 | `general.fireballCarving` | `true` | Carve glowing craters for Ghast fireballs, Blaze fireballs, and Wither skulls |
 | `general.arrowChipCarving` | `true` | Carve subtle kinetic chips for fast arrows and tridents |
+| `penetration.enabled` | `true` | Enable wall-penetration through-flight for firearms, SBW autocannon AP, and SBW laser beams |
+| `penetration.penetrationScale` | `1.0` | Global penetration power multiplier for projectiles and laser beams (`0.1 ~ 4.0`) |
+| `penetration.maxPiercedBlocks` | `6` | Maximum consecutive solid blocks a single projectile or laser beam may pierce (`1 ~ 16`) |
 | `compat.taczEnabled` | `true` | Enable TaCZ firearm integration |
 | `compat.taczForceWithBallistic` | `false` | Force TaCZ integration even if `tacz_ballistic` is installed |
 | `compat.superbwarfareEnabled` | `true` | Enable SuperbWarfare integration |
@@ -78,7 +81,7 @@ Modpack authors can add or override `data/<namespace>/voxel_breach/materials/<na
 ```
 
 - All three multiplier fields and `surface_style` (`"standard"` / `"chipped"` / `"blocky"`) are optional; omitted fields inherit lower-tier rules or fall back to defaults (`1.0` for multipliers, global server config for `surface_style`).
-- Built-in defaults: ice/snow/leaves/wool suppress glow and scorch (`cold_materials.json`), dirt/sand/wood use `chipped` fracturing (`soft_and_wood.json`), metal blocks boost heat and use `standard` metallic denting (`metals.json`), while masonry follows the default `blocky` style.
+- Built-in defaults: ice/snow/leaves/wool suppress glow and scorch (`cold_materials.json`), dirt/sand/wood use `depth_multiplier: 1.9` with `chipped` fracturing (`soft_and_wood.json`), metal blocks use `depth_multiplier: 0.85`, `heat_multiplier: 1.25`, and `standard` metallic denting (`metals.json`), while masonry follows the default `blocky` style.
 - Files at the same resource path follow standard Minecraft data pack override priority; across distinct files, **exact block IDs take precedence over `#tag` rules** per field.
 - For complete block exclusion or whitelist mode, use VoxelCarve's `#voxel_carve:uncarvable` and `#voxel_carve:carvable` block tags.
 

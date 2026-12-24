@@ -27,12 +27,12 @@
   - **火球与凋灵弹**：恶魂火球、烈焰弹与凋灵之首命中方块时留下高温灼烧弹坑，随时间由红热冷却为焦黑。
   - **高速箭矢与三叉戟**：高速命中方块时留下细微的冷动能表皮崩痕。
 - **TaCZ（Timeless and Classics Zero）开箱联动**
-  - 无需额外配置或附属，基于统一对数伤害曲线按弹丸伤害平滑缩放弹孔尺寸、钻深与残温；成功雕出微体素洞口时自动隐藏遮挡视线的平面弹孔贴图（基岩/黑名单等未雕刻方块照常保留贴图）。
+  - 无需额外配置或附属，基于统一对数伤害曲线按弹丸伤害平滑缩放弹孔尺寸、钻深与残温；支持真实微体素厚度评估的**穿墙续飞与伤害/速度衰减**（打穿过孔洞后零阻力直穿，未穿则留盲孔供连发凿穿）；成功雕出微体素洞口时自动隐藏遮挡视线的平面弹孔贴图（基岩/黑名单等未雕刻方块照常保留贴图）。
   - 若整合包同时安装了 `tacz_ballistic`，默认自动礼让，避免重复雕刻（可在配置中强制接管）。
 - **SuperbWarfare（卓越前线）开箱联动**
-  - 自动适配公开版 `0.8.8`、`0.8.9.2` 与 `0.8.10+`：支持动能弹丸、穿透弹、燃烧/龙息弹以及 `CustomExplosion` 爆炸剥壳破口；成功雕出微体素弹孔时自动隐藏遮挡洞口的平面贴图。
+  - 自动适配公开版 `0.8.8`、`0.8.9.2` 与 `0.8.10+`：支持动能弹丸穿墙续飞、穿透弹、燃烧/龙息弹、**25mm/30mm 机炮 AP 微体素穿孔**、**激光/射线武器穿墙烧蚀与连续扫射熔沟**，以及基于 `VoxelFieldCarve` 共享角点场的 `CustomExplosion` 弹坑边缘；成功雕出微体素弹孔时自动隐藏遮挡洞口的平面贴图。
 - **零原版 Mixin、零硬前置**
-  - 仅在检测到安装了 TaCZ / SuperbWarfare 时按需加载对应弹孔粒子的轻量客户端 Mixin，不污染任何原版路径；不强依赖任何第三方模组，仅装单模组即可在原版世界运行。
+  - 仅在检测到安装了 TaCZ / SuperbWarfare 时按需加载对应可选 Mixin（弹孔贴图抑制、机炮 AP 与激光射线），不污染任何原版路径；不强依赖任何第三方模组，仅装单模组即可在原版世界运行。
 - **平滑物理基线 + 数据驱动材质覆写**
   - 所有原版与第三方模组方块默认按挖掘硬度（`destroySpeed`）与防爆等级（`explosionResistance`）通过连续曲线自然拉开软硬差距。
   - 支持通过数据包 `data/<namespace>/voxel_breach/materials/*.json` 按方块 ID 或 `#tag` 自由调整半径、深度与红热倍率，同时遵循 `VoxelCarve` 的 `#voxel_carve:uncarvable` / `#voxel_carve:carvable` 黑白名单与渐进恢复。
@@ -57,6 +57,9 @@
 | `general.projectileSurfaceStyle` | `CHIPPED` | 投射物弹孔与撞击坑默认几何切面风格（`STANDARD` / `CHIPPED` / `BLOCKY`） |
 | `general.fireballCarving` | `true` | 恶魂火球、烈焰弹、凋灵之首的灼烧弹坑 |
 | `general.arrowChipCarving` | `true` | 高速箭矢/三叉戟的表皮动能崩痕 |
+| `penetration.enabled` | `true` | 投射物与高能光束穿墙续飞及 SBW 机炮 AP 微体素穿透总开关 |
+| `penetration.penetrationScale` | `1.0` | 全局穿透能力倍率（`0.1 ~ 4.0`），统一缩放轻武器、机炮 AP 与光束穿透深度 |
+| `penetration.maxPiercedBlocks` | `6` | 单发弹丸或光束最多连续击穿的实心方块数上限（`1 ~ 16`） |
 | `compat.taczEnabled` | `true` | 启用 TaCZ 枪械联动 |
 | `compat.taczForceWithBallistic` | `false` | 与 `tacz_ballistic` 共存时是否强制接管（默认自动礼让） |
 | `compat.superbwarfareEnabled` | `true` | 启用 SuperbWarfare 联动 |
@@ -78,7 +81,7 @@
 ```
 
 - 三个倍率字段与 `surface_style`（`"standard"` / `"chipped"` / `"blocky"`）均可选；未写出的字段继承较低层规则或回退默认（倍率默认 `1.0`，`surface_style` 回退服务端全局配置）。
-- 内置默认规则：冰雪/树叶/羊毛不发光不熏黑（`cold_materials.json`）、泥土/沙砾/木材使用 `chipped` 碎裂风格（`soft_and_wood.json`）、金属块提高红热倍率并使用 `standard` 金属凹坑风格（`metals.json`），砖石类沿用默认 `blocky` 块状剥落。
+- 内置默认规则：冰雪/树叶/羊毛不发光不熏黑（`cold_materials.json`）、泥土/沙砾/木材使用 `depth_multiplier: 1.9` 与 `chipped` 碎裂风格（`soft_and_wood.json`）、金属块使用 `depth_multiplier: 0.85`、`heat_multiplier: 1.25` 与 `standard` 金属凹坑风格（`metals.json`），砖石类沿用默认 `blocky` 块状剥落。
 - 同路径文件由 Minecraft 数据包加载顺序直接覆盖；不同文件同时命中同一方块时，**具体方块 ID 优先于 `#tag`**，逐字段生效。
 - 如需完全禁止雕刻或启用白名单，请使用 `VoxelCarve` 的 `#voxel_carve:uncarvable` 与 `#voxel_carve:carvable` 标签。
 

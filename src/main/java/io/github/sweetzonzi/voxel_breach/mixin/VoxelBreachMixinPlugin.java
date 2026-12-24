@@ -32,7 +32,9 @@ public final class VoxelBreachMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        if (mixinClassName.endsWith(".SbwBulletDecalMixin")) {
+        if (mixinClassName.endsWith(".SbwBulletDecalMixin")
+            || mixinClassName.endsWith(".SbwSmallCannonShellMixin")
+            || mixinClassName.endsWith(".SbwRayBeamMixin")) {
             return sbwLoaded;
         }
         if (mixinClassName.endsWith(".TaczBulletHoleMixin")) {

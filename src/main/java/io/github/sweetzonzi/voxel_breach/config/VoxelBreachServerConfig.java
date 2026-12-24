@@ -29,6 +29,14 @@ public final class VoxelBreachServerConfig {
     /** 投射物弹孔与撞击坑默认几何切面风格（默认 {@link VoxelSurfaceStyle#CHIPPED}）。 */
     public static final ForgeConfigSpec.EnumValue<VoxelSurfaceStyle> PROJECTILE_SURFACE_STYLE;
 
+    // ==================== 穿透（轻武器 / 机炮 AP / 光束） ====================
+    /** 是否启用投射物与高能光束穿墙续飞及 SBW 机炮 AP 微体素穿透（默认 {@code true}）。 */
+    public static final ForgeConfigSpec.BooleanValue PENETRATION_ENABLED;
+    /** 投射物与光束穿透能力全局倍率（默认 {@code 1.0}）。 */
+    public static final ForgeConfigSpec.DoubleValue PENETRATION_SCALE;
+    /** 单发投射物或光束最多允许连续击穿的实心方块数上限（默认 {@code 6}）。 */
+    public static final ForgeConfigSpec.IntValue MAX_PIERCED_BLOCKS;
+
     // ==================== 第三方联动开关 ====================
     /** 是否启用 TaCZ 枪械子弹微体素弹孔联动（默认 {@code true}）。 */
     public static final ForgeConfigSpec.BooleanValue TACZ_ENABLED;
@@ -40,8 +48,6 @@ public final class VoxelBreachServerConfig {
     // ==================== 内部节流参数 ====================
     /** 单服务端 tick 最多允许本附属提交雕刻的方块预算。 */
     public static final ForgeConfigSpec.IntValue MAX_CARVED_BLOCKS_PER_TICK;
-    /** 同一方块受到轻武器连续命中的最小间隔 tick（默认 {@code 2}）。 */
-    public static final ForgeConfigSpec.IntValue SAME_BLOCK_HIT_COOLDOWN_TICKS;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -73,6 +79,18 @@ public final class VoxelBreachServerConfig {
             .defineEnum("projectileSurfaceStyle", VoxelSurfaceStyle.CHIPPED);
         builder.pop();
 
+        builder.comment("Projectile and laser beam penetration").push("penetration");
+        PENETRATION_ENABLED = builder
+            .comment("Enable wall-penetration through-flight for firearms, SBW autocannon AP, and SBW laser beams (default: true)")
+            .define("enabled", true);
+        PENETRATION_SCALE = builder
+            .comment("Global penetration power multiplier for projectiles and laser beams (default: 1.0)")
+            .defineInRange("penetrationScale", 1.0, 0.1, 4.0);
+        MAX_PIERCED_BLOCKS = builder
+            .comment("Maximum consecutive solid blocks a single projectile or laser beam may pierce (default: 6)")
+            .defineInRange("maxPiercedBlocks", 6, 1, 16);
+        builder.pop();
+
         builder.comment("Optional mod compatibility toggles").push("compat");
         TACZ_ENABLED = builder
             .comment("Enable sub-voxel bullet holes for TaCZ firearms when TaCZ is installed (default: true)")
@@ -85,13 +103,10 @@ public final class VoxelBreachServerConfig {
             .define("superbwarfareEnabled", true);
         builder.pop();
 
-        builder.comment("Internal tick budget & rapid-fire coalescing").push("limits");
+        builder.comment("Internal tick budget").push("limits");
         MAX_CARVED_BLOCKS_PER_TICK = builder
             .comment("Maximum blocks VoxelBreach may submit for carving per server tick (default: 192)")
             .defineInRange("maxCarvedBlocksPerTick", 192, 16, 2048);
-        SAME_BLOCK_HIT_COOLDOWN_TICKS = builder
-            .comment("Minimum ticks between repeated light-arms kinetic carves on the exact same block (default: 2)")
-            .defineInRange("sameBlockHitCooldownTicks", 2, 0, 20);
         builder.pop();
 
         SPEC = builder.build();
@@ -140,6 +155,21 @@ public final class VoxelBreachServerConfig {
         return SPEC.isLoaded() ? PROJECTILE_SURFACE_STYLE.get() : VoxelSurfaceStyle.CHIPPED;
     }
 
+    /** @return 是否启用投射物与光束穿墙穿透 */
+    public static boolean isPenetrationEnabled() {
+        return !SPEC.isLoaded() || PENETRATION_ENABLED.get();
+    }
+
+    /** @return 投射物与光束穿透能力全局倍率 */
+    public static float penetrationScale() {
+        return SPEC.isLoaded() ? PENETRATION_SCALE.get().floatValue() : 1.0f;
+    }
+
+    /** @return 单发弹体或光束最多连续击穿方块数上限 */
+    public static int maxPiercedBlocks() {
+        return SPEC.isLoaded() ? MAX_PIERCED_BLOCKS.get() : 6;
+    }
+
     /** @return 是否启用 TaCZ 联动 */
     public static boolean isTaczEnabled() {
         return !SPEC.isLoaded() || TACZ_ENABLED.get();
@@ -158,10 +188,5 @@ public final class VoxelBreachServerConfig {
     /** @return 单 tick 雕刻方块上限 */
     public static int maxCarvedBlocksPerTick() {
         return SPEC.isLoaded() ? MAX_CARVED_BLOCKS_PER_TICK.get() : 192;
-    }
-
-    /** @return 同方块轻武器连发冷却 tick */
-    public static int sameBlockHitCooldownTicks() {
-        return SPEC.isLoaded() ? SAME_BLOCK_HIT_COOLDOWN_TICKS.get() : 2;
     }
 }

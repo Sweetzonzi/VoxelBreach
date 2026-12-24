@@ -7,6 +7,7 @@ import io.github.sweetzonzi.voxel_carve.api.VoxelFieldCarve;
 import io.github.sweetzonzi.voxel_carve.api.VoxelFieldResult;
 import io.github.sweetzonzi.voxel_carve.api.VoxelSurfaceStyle;
 import io.github.sweetzonzi.voxel_carve.config.VoxelCarveServerConfig;
+import it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -14,6 +15,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
@@ -238,13 +240,15 @@ public final class ExplosionRimCarver {
         return handledAll.size();
     }
 
+    /** 未受损外围实心块在共享角点采样器中的负投票值，迫使弹坑唇边在完好地形处平滑贴平收口。 */
+    private static final float UNTOUCHED_SOLID_CORNER_VOTE = -0.55f;
+
     /**
-     * 回退路径：针对在 {@code ExplosionEvent.Detonate} 之前已完成清坑并清空 {@code toBlow} 的自定义爆炸
-     * （如 SuperbWarfare {@code 0.8.9.2}），沿已炸出的空气-实心坑壁做局部空腔法线削切（跳过高抗爆方块）。
+     * 回退路径兼容重载（无显式冲击力时由有效爆心破块半径估算基准冲击力）。
      *
      * @param level       服务端世界
      * @param origin      爆心世界坐标
-     * @param blastRadius 爆炸标称半径（格）
+     * @param blastRadius 有效方块破坏半径（格）
      * @param scaleMult   雕刻倍率
      * @return 实际提交雕刻的方块数量
      */
@@ -254,11 +258,37 @@ public final class ExplosionRimCarver {
         float blastRadius,
         float scaleMult
     ) {
-        if (scaleMult <= 0.01f || blastRadius < 0.75f || !TerrainVoxelDamage.isEnabled()) return 0;
+        if (blastRadius < 0.5f) return 0;
+        float estimatedForce = Math.max(2.0f, blastRadius * 1.8f);
+        return carveExposedShellAround(level, origin, blastRadius, estimatedForce, scaleMult);
+    }
 
-        float scanRadius = Math.min(12.0f, Math.max(1.5f, blastRadius * 1.15f));
-        double maxDistSqr = (scanRadius + 0.5) * (scanRadius + 0.5);
-        float maxErodableResistance = Math.max(12.0f, blastRadius * 8.0f);
+    /**
+     * 回退路径（已升级为共享角点 {@link VoxelFieldCarve#fromCorners} 体积场）：
+     * 针对在 {@code ExplosionEvent.Detonate} 之前已完成清坑并清空 {@code toBlow} 的自定义爆炸（如 SuperbWarfare），
+     * 按真实方块破坏半径 {@code coreReach} 与冲击力 {@code baseForce} 逐材质评估有效侵蚀半径，
+     * 并通过共享角点连续有符号距离场一次雕刻出平滑无台阶的 3D 弹坑唇边（彻底消除平地大面积削皮与逐块球切接缝）。
+     *
+     * @param level     服务端世界
+     * @param origin    爆心世界坐标
+     * @param coreReach 爆炸真实的方块破坏核心半径（格；SBW 对应 {@code ~0.42 * rawRadius}）
+     * @param baseForce 爆炸中心冲击力（SBW 对应 {@code 0.0064 * rawRadius * explosionDamage}，与方块硬度同量纲）
+     * @param scaleMult 雕刻倍率
+     * @return 实际提交雕刻的方块数量
+     */
+    public static int carveExposedShellAround(
+        @NotNull ServerLevel level,
+        @NotNull Vec3 origin,
+        float coreReach,
+        float baseForce,
+        float scaleMult
+    ) {
+        if (scaleMult <= 0.01f || coreReach < 0.35f || baseForce < 0.28f || !TerrainVoxelDamage.isEnabled()) return 0;
+
+        float clampedScale = Math.max(0.25f, Math.min(2.5f, scaleMult));
+        float rimExtension = 0.72f * (0.65f + 0.35f * clampedScale);
+        float scanRadius = Math.min(10.0f, coreReach + rimExtension + 0.90f);
+        double maxDistSqr = scanRadius * scanRadius;
 
         int minX = (int) Math.floor(origin.x - scanRadius);
         int maxX = (int) Math.ceil(origin.x + scanRadius);
@@ -267,9 +297,12 @@ public final class ExplosionRimCarver {
         int minZ = (int) Math.floor(origin.z - scanRadius);
         int maxZ = (int) Math.ceil(origin.z + scanRadius);
 
-        List<BlockPos> candidates = new ArrayList<>(128);
+        List<BlockPos> candidates = new ArrayList<>(96);
+        Long2FloatOpenHashMap evaluatedRadii = new Long2FloatOpenHashMap(128);
+        evaluatedRadii.defaultReturnValue(Float.NaN);
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         BlockPos.MutableBlockPos neighbor = new BlockPos.MutableBlockPos();
+        float maxCarveRadius = 0f;
 
         for (int x = minX; x <= maxX; x++) {
             double dx = x + 0.5 - origin.x;
@@ -286,9 +319,20 @@ public final class ExplosionRimCarver {
                     cursor.set(x, y, z);
                     BlockState state = level.getBlockState(cursor);
                     if (!TerrainVoxelDamage.isBlockCarvable(level, cursor, state)) continue;
-                    if (state.getBlock().getExplosionResistance() > maxErodableResistance) continue;
-                    if (!hasFacingAirTowardsOrigin(level, x, y, z, origin, neighbor)) continue;
-                    candidates.add(cursor.immutable());
+
+                    float resistance = computeBlastResistance(level, cursor, state);
+                    float blockRadius = computeExposedFieldRadius(coreReach, baseForce, resistance, clampedScale);
+                    if (blockRadius <= 0.05f) continue;
+
+                    double reachLimit = blockRadius + 0.87;
+                    if (d2 > reachLimit * reachLimit) continue;
+                    // 须临近空腔或直击爆心（避免隔着厚墙误切背面实心块）
+                    if (d2 > 1.25 * 1.25 && !hasFacingAirTowardsOrigin(level, x, y, z, origin, neighbor)) continue;
+
+                    BlockPos imm = cursor.immutable();
+                    candidates.add(imm);
+                    evaluatedRadii.put(imm.asLong(), blockRadius);
+                    if (blockRadius > maxCarveRadius) maxCarveRadius = blockRadius;
                 }
             }
         }
@@ -298,65 +342,164 @@ public final class ExplosionRimCarver {
         if (maxAllowed <= 0) return 0;
         if (candidates.size() > maxAllowed) {
             candidates.sort(Comparator.comparingDouble(p -> p.distToCenterSqr(origin.x, origin.y, origin.z)));
-            candidates = candidates.subList(0, maxAllowed);
+            List<BlockPos> kept = candidates.subList(0, maxAllowed);
+            LongOpenHashSet keptKeys = new LongOpenHashSet(maxAllowed * 2);
+            for (BlockPos p : kept) keptKeys.add(p.asLong());
+            evaluatedRadii.keySet().removeIf(k -> !keptKeys.contains(k));
+            candidates = kept;
         }
 
-        int baseSeed = hashOriginSeed(origin, level.getGameTime());
-        float effectiveScale = Math.max(0.25f, Math.min(2.2f, scaleMult));
-        VoxelSurfaceStyle style = VoxelBreachServerConfig.explosionSurfaceStyle();
-        int carvedCount = 0;
+        int seed = hashOriginSeed(origin, level.getGameTime());
+        VoxelSurfaceStyle defaultStyle = VoxelBreachServerConfig.explosionSurfaceStyle();
+        float forceFactor = Math.max(0.0f, Math.min(1.0f, (baseForce - 0.25f) / 3.5f));
+        float warmScorch = 0.48f + 0.22f * forceFactor;
+        float warmHeat = 0.42f + 0.40f * forceFactor;
 
+        // 孤立单块微凹坑或半径小于角点跨距（< 0.85m）时走单块球切，避免 8 角点全落球外被三线性插值吞掉
+        if (candidates.size() == 1 || maxCarveRadius < 0.85f) {
+            int carved = 0;
+            for (BlockPos pos : candidates) {
+                BlockState st = level.getBlockState(pos);
+                if (st.isAir()) continue;
+                float r = evaluatedRadii.get(pos.asLong());
+                if (!Float.isFinite(r) || r <= 0.05f) continue;
+                VoxelSurfaceStyle blockStyle = BreachMaterialHelper.resolveSurfaceStyle(st, defaultStyle);
+                float scorch = BreachMaterialHelper.adjustScorchForMaterial(st, warmScorch);
+                float heat = BreachMaterialHelper.adjustHeatForMaterial(st, warmHeat);
+                VoxelCarveProfile profile = VoxelCarveProfile.rough(0.48f, seed)
+                    .withScorch(scorch)
+                    .withHeat(heat)
+                    .withSurface(blockStyle);
+                TerrainVoxelDamage.carveSphereInBlock(level, pos, origin, r, profile);
+                carved++;
+            }
+            return carved;
+        }
+
+        EnumMap<VoxelSurfaceStyle, List<BlockPos>> warmBuckets = new EnumMap<>(VoxelSurfaceStyle.class);
+        EnumMap<VoxelSurfaceStyle, List<BlockPos>> coldBuckets = new EnumMap<>(VoxelSurfaceStyle.class);
         for (BlockPos pos : candidates) {
-            BlockState state = level.getBlockState(pos);
-            float matMult = BreachMaterialHelper.radiusMultiplier(level, pos, state);
-            if (matMult <= 0f) continue;
+            BlockState st = level.getBlockState(pos);
+            if (st.isAir()) continue;
+            VoxelSurfaceStyle resolvedStyle = BreachMaterialHelper.resolveSurfaceStyle(st, defaultStyle);
+            boolean cold = BreachMaterialHelper.adjustScorchForMaterial(st, 1.0f) <= 0.01f;
+            EnumMap<VoxelSurfaceStyle, List<BlockPos>> targetMap = cold ? coldBuckets : warmBuckets;
+            targetMap.computeIfAbsent(resolvedStyle, k -> new ArrayList<>()).add(pos);
+        }
+        if (warmBuckets.isEmpty() && coldBuckets.isEmpty()) return 0;
 
-            double nx = 0.0, ny = 0.0, nz = 0.0;
-            int airFaces = 0;
-            int bx = pos.getX(), by = pos.getY(), bz = pos.getZ();
-            for (Direction dir : DIRECTIONS) {
-                neighbor.set(bx + dir.getStepX(), by + dir.getStepY(), bz + dir.getStepZ());
-                if (level.getBlockState(neighbor).isAir()) {
-                    airFaces++;
-                    nx += dir.getStepX();
-                    ny += dir.getStepY();
-                    nz += dir.getStepZ();
+        VoxelFieldCarve.Sampler radialSampler = buildExposedFieldSampler(level, origin, evaluatedRadii);
+        VoxelFieldCarve.Builder sharedFieldBuilder = VoxelFieldCarve.fromCorners(radialSampler)
+            .origin(origin);
+
+        int handledCount = 0;
+        for (Map.Entry<VoxelSurfaceStyle, List<BlockPos>> entry : warmBuckets.entrySet()) {
+            VoxelFieldCarve field = sharedFieldBuilder.targets(entry.getValue()).build();
+            VoxelCarveProfile profile = VoxelCarveProfile.blast(0.50f, seed)
+                .withScorch(warmScorch)
+                .withHeat(warmHeat)
+                .withSurface(entry.getKey());
+            handledCount += TerrainVoxelDamage.carveField(level, field, profile).handledPositions().size();
+        }
+        for (Map.Entry<VoxelSurfaceStyle, List<BlockPos>> entry : coldBuckets.entrySet()) {
+            VoxelFieldCarve field = sharedFieldBuilder.targets(entry.getValue()).build();
+            VoxelCarveProfile profile = VoxelCarveProfile.rough(0.50f, seed)
+                .withScorch(0.0f)
+                .withHeat(0.0f)
+                .withSurface(entry.getKey());
+            handledCount += TerrainVoxelDamage.carveField(level, field, profile).handledPositions().size();
+        }
+        return handledCount;
+    }
+
+    /**
+     * 按爆炸真实破块半径 {@code coreReach}、中心冲击力 {@code baseForce} 与方块抗爆硬度，
+     * 计算该材质在回退体积场中的有效侵蚀球半径（纯数值，供单测校验不同炮种与材质尺度）。
+     *
+     * @param coreReach  爆炸真实的方块破坏核心半径（格）
+     * @param baseForce  爆炸中心冲击力（与方块硬度同量纲；{@code < 0.28f} 直接返回 {@code 0f}）
+     * @param resistance 方块等效抗爆硬度（金属块含 3× 修正；不可破坏为负值）
+     * @param scaleMult  全局爆炸边缘雕刻倍率
+     * @return 该材质对应的体积场侵蚀半径（米）；冲击力不足以留下弹坑时返回 {@code 0f}
+     */
+    public static float computeExposedFieldRadius(
+        float coreReach,
+        float baseForce,
+        float resistance,
+        float scaleMult
+    ) {
+        if (coreReach < 0.35f || baseForce < 0.28f || resistance < 0f || scaleMult <= 0.01f) {
+            return 0f;
+        }
+        float clampedScale = Math.max(0.25f, Math.min(2.5f, scaleMult));
+        float effRes = Math.max(0.25f, resistance);
+        float ratio = baseForce / effRes;
+        if (ratio <= 0.35f) {
+            return 0f;
+        }
+        float rimExtension = 0.72f * (0.65f + 0.35f * clampedScale);
+        if (ratio >= 1.0f) {
+            float destroyRadius = coreReach * (float) Math.sqrt(Math.max(0.0, 1.0 - 1.0 / ratio));
+            float rimFactor = Math.max(0.35f, Math.min(1.0f, (ratio - 0.35f) / 1.5f));
+            return Math.min(10.0f, destroyRadius + rimExtension * rimFactor);
+        }
+        float chipFrac = (ratio - 0.35f) / 0.65f;
+        return Math.min(coreReach * 0.55f, (0.50f + 0.55f * chipFrac) * (0.65f + 0.35f * clampedScale));
+    }
+
+    private static float computeBlastResistance(ServerLevel level, BlockPos pos, BlockState state) {
+        float hardness = state.getDestroySpeed(level, pos);
+        if (hardness < 0f) return -1f;
+        SoundType sound = state.getSoundType(level, pos, null);
+        if (sound == SoundType.METAL || sound == SoundType.COPPER || sound == SoundType.NETHERITE_BLOCK) {
+            hardness *= 3.0f;
+        }
+        return hardness;
+    }
+
+    /**
+     * 共享角点径向投票采样器（与 Machine-Max 爆炸场同源设计）：
+     * 相邻受损格投出 {@code blockRadius - dCorner}，未受损外围实心格投出 {@link #UNTOUCHED_SOLID_CORNER_VOTE}，
+     * 空气格不投票，使弹坑唇边跨方块无缝过渡并在完好地形边界自然收口。
+     */
+    private static VoxelFieldCarve.Sampler buildExposedFieldSampler(
+        ServerLevel level,
+        Vec3 origin,
+        Long2FloatOpenHashMap evaluatedRadii
+    ) {
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        return (gx, gy, gz) -> {
+            double dx = gx - origin.x;
+            double dy = gy - origin.y;
+            double dz = gz - origin.z;
+            float dCorner = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+
+            float sum = 0f;
+            float weight = 0f;
+            for (int iz = 0; iz <= 1; iz++) {
+                int bz = gz - iz;
+                for (int iy = 0; iy <= 1; iy++) {
+                    int by = gy - iy;
+                    for (int ix = 0; ix <= 1; ix++) {
+                        int bx = gx - ix;
+                        long key = BlockPos.asLong(bx, by, bz);
+                        float r = evaluatedRadii.get(key);
+                        if (!Float.isNaN(r)) {
+                            float margin = r - dCorner;
+                            sum += Math.max(-0.85f, Math.min(1.25f, margin));
+                            weight += 1.0f;
+                        } else {
+                            cursor.set(bx, by, bz);
+                            if (!level.getBlockState(cursor).isAir()) {
+                                sum += UNTOUCHED_SOLID_CORNER_VOTE;
+                                weight += 1.0f;
+                            }
+                        }
+                    }
                 }
             }
-            double toOriginX = origin.x - (bx + 0.5);
-            double toOriginY = origin.y - (by + 0.5);
-            double toOriginZ = origin.z - (bz + 0.5);
-            double dist = Math.sqrt(toOriginX * toOriginX + toOriginY * toOriginY + toOriginZ * toOriginZ);
-            if (dist > 1e-4) {
-                nx += (toOriginX / dist) * 0.65;
-                ny += (toOriginY / dist) * 0.65;
-                nz += (toOriginZ / dist) * 0.65;
-            }
-            double nLen = Math.sqrt(nx * nx + ny * ny + nz * nz);
-            if (nLen < 1e-4) continue;
-            nx /= nLen;
-            ny /= nLen;
-            nz /= nLen;
-
-            float distFade = Math.max(0.45f, Math.min(1.05f, 1.15f - (float) (dist / (scanRadius + 0.8))));
-            ScoopParams scoop = computeSkinScoop(Math.max(1, airFaces), matMult, effectiveScale * distFade);
-            Vec3 scoopCenter = new Vec3(
-                bx + 0.5 + nx * scoop.centerOffset(),
-                by + 0.5 + ny * scoop.centerOffset(),
-                bz + 0.5 + nz * scoop.centerOffset()
-            );
-
-            float scorch = BreachMaterialHelper.adjustScorchForMaterial(state, Math.min(0.70f, 0.30f + 0.36f * distFade));
-            float heat = BreachMaterialHelper.adjustHeatForMaterial(state, Math.min(0.68f, 0.28f + 0.34f * distFade));
-            VoxelSurfaceStyle blockStyle = BreachMaterialHelper.resolveSurfaceStyle(state, style);
-            VoxelCarveProfile profile = VoxelCarveProfile.rough(0.48f, baseSeed)
-                .withScorch(scorch)
-                .withHeat(heat)
-                .withSurface(blockStyle);
-            TerrainVoxelDamage.carveSphereInBlock(level, pos, scoopCenter, scoop.radius(), profile);
-            carvedCount++;
-        }
-        return carvedCount;
+            return weight > 0f ? (sum / weight) : -0.5f;
+        };
     }
 
     /**
