@@ -1,0 +1,14 @@
+{
+  "blocks": [
+    "#minecraft:dirt",
+    "#minecraft:sand",
+    "#minecraft:planks",
+    "#minecraft:logs",
+    "#minecraft:wooden_slabs",
+    "#minecraft:wooden_stairs",
+    "#minecraft:wool",
+    "minecraft:gravel",
+    "minecraft:clay"
+  ],
+  "surface_style": "chipped"
+}

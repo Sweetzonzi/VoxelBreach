@@ -5,5 +5,6 @@
     "#c:storage_blocks/gold",
     "#c:storage_blocks/netherite"
   ],
-  "heat_multiplier": 1.25
+  "heat_multiplier": 1.25,
+  "surface_style": "standard"
 }

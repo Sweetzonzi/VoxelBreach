@@ -67,13 +67,12 @@ public final class VanillaBreachHandler {
             return;
         }
         if (!VoxelBreachServerConfig.isVanillaExplosionRimEnabled()) return;
-        if (!explosion.interactsWithBlocks()) return;
+        if (!ExplosionRimCarver.destroysBlocks(explosion)) return;
         if (explosion.getToBlow().isEmpty()) return;
 
         ExplosionRimCarver.peelAndCarveToBlow(
             level,
-            explosion.center(),
-            explosion.getToBlow(),
+            explosion,
             VoxelBreachServerConfig.explosionRimScale()
         );
     }

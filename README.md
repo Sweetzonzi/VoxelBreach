@@ -13,7 +13,7 @@
 ## 核心特性
 
 - **原版战斗微体素战损**
-  - **爆炸破口边缘**：TNT、苦力怕、末影水晶、床等所有原版与标准事件爆炸在炸出主弹坑后，会对边缘残留方块雕刻参差不齐的灼烧缺口。
+  - **爆炸破口边缘**：TNT、苦力怕、末影水晶、床等所有破坏方块的爆炸（不含风弹触发类）会将爆心外层 `toBlow` 剥壳转为平滑连续的 `16³` 微体素残壁（绝不越界破坏原版未波及的方块，核心与崩塌块照常掉落，未崩塌表皮块留在原地可再挖掘或自动恢复）。
   - **火球与凋灵弹**：恶魂火球、烈焰弹与凋灵之首命中方块时留下高温灼烧弹坑，随时间由红热冷却为焦黑。
   - **高速箭矢与三叉戟**：高速命中方块时留下细微的冷动能表皮崩痕。
 - **TaCZ（Timeless and Classics Zero）开箱联动**
@@ -39,10 +39,12 @@
 
 | 配置项 | 默认值 | 说明 |
 |--------|--------|------|
-| `general.explosionRimCarving` | `true` | 原版与通用爆炸的边缘微体素雕刻 |
-| `general.explosionRimScale` | `1.0` | 爆炸边缘雕刻半径全局倍率（`0.2 ~ 3.0`） |
+| `general.explosionRimCarving` | `true` | 原版与通用爆炸的边缘微体素雕刻（关闭后完全恢复原版方块破坏） |
+| `general.explosionRimScale` | `1.0` | 爆炸边缘雕刻深度全局倍率（`0.0 ~ 3.0`，设为 `0` 等效关闭剥壳） |
+| `general.explosionSurfaceStyle` | `BLOCKY` | 爆炸弹坑默认几何切面风格（`STANDARD` / `CHIPPED` / `BLOCKY`） |
 | `general.projectileCarveScale` | `1.0` | 投射物弹孔尺寸全局倍率，统一作用于原版、TaCZ 与 SuperbWarfare（`0.2 ~ 3.0`） |
 | `general.projectileDamageScale` | `1.0` | 投射物伤害全局归一化缩放系数，适配高数值/RPG 整合包（`0.001 ~ 10.0`，例如 10 倍伤害包填 `0.1`） |
+| `general.projectileSurfaceStyle` | `CHIPPED` | 投射物弹孔与撞击坑默认几何切面风格（`STANDARD` / `CHIPPED` / `BLOCKY`） |
 | `general.fireballCarving` | `true` | 恶魂火球、烈焰弹、凋灵之首的灼烧弹坑 |
 | `general.arrowChipCarving` | `true` | 高速箭矢/三叉戟的表皮动能崩痕 |
 | `compat.taczEnabled` | `true` | 启用 TaCZ 枪械联动 |
@@ -57,14 +59,16 @@
 
 ```json
 {
-  "blocks": ["#minecraft:ice", "#minecraft:snow", "#minecraft:leaves", "#minecraft:wool"],
+  "blocks": ["#minecraft:dirt", "#minecraft:sand", "#minecraft:planks"],
   "radius_multiplier": 1.0,
   "depth_multiplier": 1.0,
-  "heat_multiplier": 0.0
+  "heat_multiplier": 1.0,
+  "surface_style": "chipped"
 }
 ```
 
-- 三个倍率字段均可选（未写出的字段继承较低层规则或默认为 `1.0`），直接乘在连续硬度/防爆基线上。
+- 三个倍率字段与 `surface_style`（`"standard"` / `"chipped"` / `"blocky"`）均可选；未写出的字段继承较低层规则或回退默认（倍率默认 `1.0`，`surface_style` 回退服务端全局配置）。
+- 内置默认规则：冰雪/树叶/羊毛不发光不熏黑（`cold_materials.json`）、泥土/沙砾/木材使用 `chipped` 碎裂风格（`soft_and_wood.json`）、金属块提高红热倍率并使用 `standard` 金属凹坑风格（`metals.json`），砖石类沿用默认 `blocky` 块状剥落。
 - 同路径文件由 Minecraft 数据包加载顺序直接覆盖；不同文件同时命中同一方块时，**具体方块 ID 优先于 `#tag`**，逐字段生效。
 - 如需完全禁止雕刻或启用白名单，请使用 `VoxelCarve` 的 `#voxel_carve:uncarvable` 与 `#voxel_carve:carvable` 标签。
 

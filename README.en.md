@@ -13,7 +13,7 @@
 ## Features
 
 - **Vanilla Combat Destruction**
-  - **Explosion Crater Rims**: TNT, Creepers, End Crystals, beds, and standard explosions carve jagged, scorched sub-voxel rims into surviving blocks around the crater.
+  - **Explosion Crater Rims**: TNT, Creepers, End Crystals, beds, and block-destroying explosions (excluding wind charges) peel the outer `toBlow` skin into continuous `16³` sub-voxel crater walls without touching blocks outside `toBlow` (core and collapsed blocks drop normally; surviving rim blocks remain mineable or recover automatically).
   - **Fireballs & Wither Skulls**: Ghast fireballs, Blaze fireballs, and Wither skulls carve hot, glowing craters that cool down into scorched stone.
   - **High-Speed Arrows & Tridents**: Fast impacts leave subtle cold kinetic chips on block surfaces.
 - **TaCZ (Timeless and Classics Zero) Soft Compatibility**
@@ -39,10 +39,12 @@ Located in `<world>/serverconfig/voxel_breach-server.toml`:
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `general.explosionRimCarving` | `true` | Carve scorched sub-voxel rims on surviving blocks around explosions |
-| `general.explosionRimScale` | `1.0` | Global radius multiplier for explosion rim carving (`0.2 ~ 3.0`) |
+| `general.explosionRimCarving` | `true` | Carve scorched sub-voxel rims on surviving blocks around explosions (disable for 100% vanilla destruction) |
+| `general.explosionRimScale` | `1.0` | Global depth multiplier for explosion rim carving (`0.0 ~ 3.0`; `0` disables skin-peeling) |
+| `general.explosionSurfaceStyle` | `BLOCKY` | Default fracture style for explosion craters (`STANDARD` / `CHIPPED` / `BLOCKY`) |
 | `general.projectileCarveScale` | `1.0` | Global radius multiplier for projectile bullet holes across vanilla, TaCZ, and SuperbWarfare (`0.2 ~ 3.0`) |
 | `general.projectileDamageScale` | `1.0` | Global damage normalization multiplier applied before the log curve (`0.001 ~ 10.0`, e.g. `0.1` for 10x RPG damage packs) |
+| `general.projectileSurfaceStyle` | `CHIPPED` | Default fracture style for projectile bullet holes and impacts (`STANDARD` / `CHIPPED` / `BLOCKY`) |
 | `general.fireballCarving` | `true` | Carve glowing craters for Ghast fireballs, Blaze fireballs, and Wither skulls |
 | `general.arrowChipCarving` | `true` | Carve subtle kinetic chips for fast arrows and tridents |
 | `compat.taczEnabled` | `true` | Enable TaCZ firearm integration |
@@ -57,14 +59,16 @@ Modpack authors can add or override `data/<namespace>/voxel_breach/materials/<na
 
 ```json
 {
-  "blocks": ["#minecraft:ice", "#minecraft:snow", "#minecraft:leaves", "#minecraft:wool"],
+  "blocks": ["#minecraft:dirt", "#minecraft:sand", "#minecraft:planks"],
   "radius_multiplier": 1.0,
   "depth_multiplier": 1.0,
-  "heat_multiplier": 0.0
+  "heat_multiplier": 1.0,
+  "surface_style": "chipped"
 }
 ```
 
-- All three multiplier fields are optional (omitted fields inherit lower-tier rules or default to `1.0`) and multiply onto the continuous hardness/blast-resistance baseline.
+- All three multiplier fields and `surface_style` (`"standard"` / `"chipped"` / `"blocky"`) are optional; omitted fields inherit lower-tier rules or fall back to defaults (`1.0` for multipliers, global server config for `surface_style`).
+- Built-in defaults: ice/snow/leaves/wool suppress glow and scorch (`cold_materials.json`), dirt/sand/wood use `chipped` fracturing (`soft_and_wood.json`), metal blocks boost heat and use `standard` metallic denting (`metals.json`), while masonry follows the default `blocky` style.
 - Files at the same resource path follow standard Minecraft data pack override priority; across distinct files, **exact block IDs take precedence over `#tag` rules** per field.
 - For complete block exclusion or whitelist mode, use VoxelCarve's `#voxel_carve:uncarvable` and `#voxel_carve:carvable` block tags.
 

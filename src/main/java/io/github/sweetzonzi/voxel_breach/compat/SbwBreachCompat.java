@@ -153,13 +153,13 @@ public final class SbwBreachCompat {
         Class<?> ceClass = customExplosionClass;
         if (ceClass == null || !ceClass.isInstance(explosion)) return false;
         if (!VoxelBreachServerConfig.isSbwEnabled()) return true;
-        if (!explosion.interactsWithBlocks()) return true;
+        if (!ExplosionRimCarver.destroysBlocks(explosion)) return true;
         if (!isSbwExplosionDestroyEnabled()) return true;
 
         float scale = VoxelBreachServerConfig.explosionRimScale();
         Vec3 origin = explosion.center();
         if (!explosion.getToBlow().isEmpty()) {
-            ExplosionRimCarver.peelAndCarveToBlow(level, origin, explosion.getToBlow(), scale);
+            ExplosionRimCarver.peelAndCarveToBlow(level, explosion, scale);
         } else {
             float radius = explosion.radius();
             if (radius >= 0.75f) {

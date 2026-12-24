@@ -1,5 +1,6 @@
 package io.github.sweetzonzi.voxel_breach.core;
 
+import io.github.sweetzonzi.voxel_breach.config.VoxelBreachServerConfig;
 import io.github.sweetzonzi.voxel_carve.api.TerrainVoxelDamage;
 import io.github.sweetzonzi.voxel_carve.api.VoxelCarveProfile;
 import net.minecraft.core.BlockPos;
@@ -61,12 +62,14 @@ public final class BreachCarveHelper {
         float effEntry = Math.max(0.032f, entryRadius * matRadius);
         float effExit = Math.max(effEntry, exitRadius * matRadius);
         float effDepth = Math.max(0.12f, Math.min(2.6f, depth * matDepth));
+        float effScorch = BreachMaterialHelper.adjustScorchForMaterial(state, scorch);
         float effHeat = BreachMaterialHelper.adjustHeatForMaterial(state, heat);
         int seed = computeSeed(pos, hitLocation, level.getGameTime());
 
         VoxelCarveProfile profile = VoxelCarveProfile.rough(roughness, seed)
-            .withScorch(scorch)
-            .withHeat(effHeat);
+            .withScorch(effScorch)
+            .withHeat(effHeat)
+            .withSurface(BreachMaterialHelper.resolveSurfaceStyle(state, VoxelBreachServerConfig.projectileSurfaceStyle()));
 
         Vec3 start = hitLocation.subtract(dir.scale(0.04));
         Vec3 end = hitLocation.add(dir.scale(effDepth));
@@ -97,12 +100,14 @@ public final class BreachCarveHelper {
         float matRadius = BreachMaterialHelper.radiusMultiplier(level, pos, state);
         if (matRadius <= 0f) return;
         float effRadius = Math.max(0.032f, baseRadius * matRadius);
+        float effScorch = BreachMaterialHelper.adjustScorchForMaterial(state, scorch);
         float effHeat = BreachMaterialHelper.adjustHeatForMaterial(state, heat);
         int seed = computeSeed(pos, hitLocation, level.getGameTime());
 
         VoxelCarveProfile profile = VoxelCarveProfile.rough(roughness, seed)
-            .withScorch(scorch)
-            .withHeat(effHeat);
+            .withScorch(effScorch)
+            .withHeat(effHeat)
+            .withSurface(BreachMaterialHelper.resolveSurfaceStyle(state, VoxelBreachServerConfig.projectileSurfaceStyle()));
 
         if (singleBlockOnly) {
             TerrainVoxelDamage.carveSphereInBlock(level, pos, hitLocation, effRadius, profile);
