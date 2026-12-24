@@ -133,13 +133,13 @@ public final class SbwBreachCompat {
         Class<?> ceClass = customExplosionClass;
         if (ceClass == null || !ceClass.isInstance(explosion)) return false;
         if (!VoxelBreachServerConfig.isSbwEnabled()) return true;
-        if (!explosion.interactsWithBlocks()) return true;
+        if (!ExplosionRimCarver.destroysBlocks(explosion)) return true;
         if (!isSbwExplosionDestroyEnabled()) return true;
 
         float scale = VoxelBreachServerConfig.explosionRimScale();
         if (!explosion.getToBlow().isEmpty()) {
             // 0.8.8 路径：toBlow 尚未清空，直接走外层剥壳平滑雕刻
-            ExplosionRimCarver.peelAndCarveToBlow(level, explosion.getPosition(), explosion.getToBlow(), scale);
+            ExplosionRimCarver.peelAndCarveToBlow(level, explosion, scale);
         } else if (mhExplosionGetRadius != null) {
             // 0.8.9.2+ 路径：tier-0 已同步破坏并清空 toBlow，按标称半径沿已炸空腔体坑壁雕刻
             try {

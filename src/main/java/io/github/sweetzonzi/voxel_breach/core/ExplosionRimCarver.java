@@ -1,31 +1,47 @@
 package io.github.sweetzonzi.voxel_breach.core;
 
+import io.github.sweetzonzi.voxel_breach.config.VoxelBreachServerConfig;
 import io.github.sweetzonzi.voxel_carve.api.TerrainVoxelDamage;
 import io.github.sweetzonzi.voxel_carve.api.VoxelCarveProfile;
+import io.github.sweetzonzi.voxel_carve.api.VoxelFieldCarve;
+import io.github.sweetzonzi.voxel_carve.api.VoxelFieldResult;
+import io.github.sweetzonzi.voxel_carve.api.VoxelSurfaceStyle;
+import io.github.sweetzonzi.voxel_carve.config.VoxelCarveServerConfig;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Explosion;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
- * 爆炸弹坑微体素雕刻器（基于 {@code toBlow} 剥壳平滑 + 空腔法线局部削切）。
+ * 爆炸弹坑微体素雕刻器（基于 {@link VoxelFieldCarve#fromVolume} 共享角点体积场与 {@code toBlow} 外层剥壳）。
  * <p>
  * <ul>
  *     <li><b>主路径（{@link #peelAndCarveToBlow}）</b>：直接复用原版与第三方爆炸（含 SBW {@code CustomExplosion}）
- *         射线衰减后产出的 {@code toBlow} 列表。保留核心方块正常炸飞掉落，将 {@code toBlow} 中紧贴存活实心方块的
- *         <b>最外层表皮方块</b>从 {@code toBlow} 中摘出保留，并沿其朝向空腔的局部法线方向用 {@code VoxelCarve}
- *         向内平滑削切。天然 100% 继承原版射线的方向性硬度差异与掩体遮挡、零误伤黑曜石等高抗爆方块、
- *         零后排平整裸露方块、零同心圆条纹。</li>
+ *         射线衰减后产出的 {@code toBlow} 列表作为体积足迹（{@code footprint}）。保留核心方块正常炸飞掉落，
+ *         将紧贴存活实心方块的外层表皮提交给 {@link VoxelFieldCarve#fromVolume} 一次构造共享角点有符号距离场，
+ *         再按 {@link VoxelFieldResult#handled(BlockPos)} 精准从 {@code toBlow} 中摘除已接管的方块。
+ *         天然 100% 继承原版射线的方向性硬度差异与掩体遮挡、跨方块零接缝、零误伤黑曜石等防爆方块、零同心圆。</li>
  *     <li><b>回退路径（{@link #carveExposedShellAround}）</b>：仅针对在 {@code ExplosionEvent.Detonate} 之前就已清空
- *         {@code toBlow} 的自定义爆炸（如 SBW {@code 0.8.9.2}），沿已炸出的空气-实心坑壁执行同样的局部空腔法线削切。</li>
+ *         {@code toBlow} 的自定义爆炸（如 SBW {@code 0.8.9.2}），沿已炸出的空气-实心坑壁做局部空腔法线削切。</li>
  * </ul>
  */
 public final class ExplosionRimCarver {
@@ -39,15 +55,34 @@ public final class ExplosionRimCarver {
     }
 
     /**
-     * 主路径：对尚未执行的 {@code explosion.getToBlow()} 进行外层剥壳并平滑雕刻。
+     * 主路径：对尚未执行的 {@code explosion.getToBlow()} 进行外层剥壳，并通过共享角点体积场一次雕刻。
      * <p>
-     * 会就地从 {@code toBlow} 中移除被剥出作为微体素坑壁的表皮方块，核心方块留在 {@code toBlow} 中按原版逻辑破坏掉落。
+     * 仅从 {@code toBlow} 中移除被 {@link TerrainVoxelDamage#carveField} 实际接管（{@link VoxelFieldResult#handled}）的表皮方块；
+     * 若表皮方块在雕刻/剪枝中已触发整块崩塌变空气，且 {@code VoxelCarve} 未开启 {@code dropItemsOnCollapse}，
+     * 则按原版 {@link Explosion} 战利品规则补发掉落物，避免吞物同时绝不刷物。
+     *
+     * @param level     服务端世界
+     * @param explosion 触发本次破坏的爆炸实例
+     * @param scaleMult 雕刻深度/平滑缩放倍率（来自配置，{@code <= 0} 时跳过剥壳）
+     * @return 实际接管的表皮方块数量
+     */
+    public static int peelAndCarveToBlow(
+        @NotNull ServerLevel level,
+        @NotNull Explosion explosion,
+        float scaleMult
+    ) {
+        if (!destroysBlocks(explosion)) return 0;
+        return peelAndCarveToBlowInternal(level, explosion.getPosition(), explosion.getToBlow(), explosion, scaleMult);
+    }
+
+    /**
+     * 无 {@link Explosion} 上下文的兼容重载（供单元测试或自定义调用点使用）。
      *
      * @param level     服务端世界
      * @param origin    爆心世界坐标
-     * @param toBlow    爆炸待破坏方块列表（将被就地移除外层表皮块）
-     * @param scaleMult 雕刻深度/强度缩放倍率（来自配置）
-     * @return 实际提交雕刻的表皮方块数量
+     * @param toBlow    爆炸待破坏方块列表（将被就地移除已接管的外层表皮块）
+     * @param scaleMult 雕刻深度/平滑缩放倍率（来自配置，{@code <= 0} 时跳过剥壳）
+     * @return 实际接管的表皮方块数量
      */
     public static int peelAndCarveToBlow(
         @NotNull ServerLevel level,
@@ -55,14 +90,33 @@ public final class ExplosionRimCarver {
         @NotNull List<BlockPos> toBlow,
         float scaleMult
     ) {
-        if (toBlow.isEmpty() || !TerrainVoxelDamage.isEnabled()) return 0;
+        return peelAndCarveToBlowInternal(level, origin, toBlow, null, scaleMult);
+    }
+
+    /**
+     * 判断爆炸交互模式是否真正破坏方块（1.20.1 仅含 {@code DESTROY} / {@code DESTROY_WITH_DECAY} 与 {@code KEEP}）。
+     *
+     * @param explosion 爆炸实例
+     * @return {@code true} 表示会破坏方块
+     */
+    public static boolean destroysBlocks(@NotNull Explosion explosion) {
+        return explosion.interactsWithBlocks();
+    }
+
+    private static int peelAndCarveToBlowInternal(
+        @NotNull ServerLevel level,
+        @NotNull Vec3 origin,
+        @NotNull List<BlockPos> toBlow,
+        @Nullable Explosion explosion,
+        float scaleMult
+    ) {
+        if (scaleMult <= 0.01f || toBlow.isEmpty() || !TerrainVoxelDamage.isEnabled()) return 0;
 
         LongOpenHashSet blownSet = new LongOpenHashSet(toBlow.size() * 2);
         for (BlockPos pos : toBlow) {
             blownSet.add(pos.asLong());
         }
 
-        // 识别可剥离的外层表皮：属于 toBlow、可雕刻、不在紧贴爆心的核心内、且至少一面紧贴“存活实心方块”
         List<BlockPos> skinCandidates = new ArrayList<>(Math.min(toBlow.size(), 192));
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
@@ -80,7 +134,6 @@ public final class ExplosionRimCarver {
         }
         if (skinCandidates.isEmpty()) return 0;
 
-        // 预算截断：优先保留离爆心最近的表皮方块，未被剥离的仍留在 toBlow 中正常破坏
         int maxAllowed = BreachBudgetGuard.acquireBlockBudget(level, skinCandidates.size());
         if (maxAllowed <= 0) return 0;
         if (skinCandidates.size() > maxAllowed) {
@@ -93,96 +146,96 @@ public final class ExplosionRimCarver {
             skinSet.add(pos.asLong());
         }
 
-        // 将表皮方块从 toBlow 摘出，剩下的即为即将被原版/SBW 炸空的真实核心空腔 innerBlownSet
-        LongOpenHashSet innerBlownSet = new LongOpenHashSet(Math.max(16, toBlow.size() - skinCandidates.size()) * 2);
-        Iterator<BlockPos> it = toBlow.iterator();
-        while (it.hasNext()) {
-            BlockPos pos = it.next();
-            long key = pos.asLong();
-            if (skinSet.contains(key)) {
-                it.remove();
-            } else {
-                innerBlownSet.add(key);
+        List<BlockPos> confirmedCore = new ArrayList<>(Math.max(8, toBlow.size() - skinCandidates.size()));
+        for (BlockPos pos : toBlow) {
+            if (!skinSet.contains(pos.asLong())) {
+                confirmedCore.add(pos);
             }
         }
 
-        // 对每个表皮方块，按其朝向空腔（innerBlownSet + 既有空气 + 爆心）的局部法线与暴露度平滑向内雕刻
-        int baseSeed = hashOriginSeed(origin, level.getGameTime());
-        float effectiveScale = Math.max(0.25f, Math.min(2.2f, scaleMult));
-        int carvedCount = 0;
+        float clampedScale = Math.max(0.25f, Math.min(2.5f, scaleMult));
+        // 高斯平滑半径 ~0.85 格 + 较小内缩 ~0.08 格（边界已由存活实心块 Dirichlet 边界条件锁紧，坑芯可充分展开纵深）
+        float smoothRadius = Math.max(0.60f, Math.min(1.40f, 0.85f));
+        float inset = Math.max(-0.12f, Math.min(0.32f, 0.08f - 0.14f * (clampedScale - 1.0f)));
 
+        // 构建空腔体积掩码（toBlow ∪ 局部空气）及角点边界约束：
+        // 凡是触及未受损实心块 S 的共享角点压至负余量，使表皮在 S 边界处自然贴平收口、向坑芯平滑斜切，
+        // 彻底消除 90° 硬切棱角，同时严守边界、绝不触碰 toBlow 以外的任何方块。
+        VoxelFieldCarve.Sampler boundarySafeSampler = buildBoundarySmoothSampler(
+            level, toBlow, blownSet, skinCandidates, smoothRadius, inset
+        );
+
+        int seed = hashOriginSeed(origin, level.getGameTime());
+        VoxelSurfaceStyle defaultStyle = VoxelBreachServerConfig.explosionSurfaceStyle();
+
+        // 按材质解析的表面风格（最多 3 桶：STANDARD/CHIPPED/BLOCKY）与冷材质标记分桶，全部共用同一份边界光滑采样器
+        EnumMap<VoxelSurfaceStyle, List<BlockPos>> warmBuckets = new EnumMap<>(VoxelSurfaceStyle.class);
+        EnumMap<VoxelSurfaceStyle, List<BlockPos>> coldBuckets = new EnumMap<>(VoxelSurfaceStyle.class);
+        Map<BlockPos, BlockState> preStates = explosion != null ? new HashMap<>(skinCandidates.size() * 2) : null;
         for (BlockPos pos : skinCandidates) {
-            BlockState state = level.getBlockState(pos);
-            float matMult = BreachMaterialHelper.radiusMultiplier(level, pos, state);
-            if (matMult <= 0f) continue;
+            BlockState st = level.getBlockState(pos);
+            if (preStates != null) {
+                preStates.put(pos, st);
+            }
+            VoxelSurfaceStyle resolvedStyle = BreachMaterialHelper.resolveSurfaceStyle(st, defaultStyle);
+            boolean cold = BreachMaterialHelper.adjustScorchForMaterial(st, 1.0f) <= 0.01f;
+            EnumMap<VoxelSurfaceStyle, List<BlockPos>> targetMap = cold ? coldBuckets : warmBuckets;
+            targetMap.computeIfAbsent(resolvedStyle, k -> new ArrayList<>()).add(pos);
+        }
 
-            double nx = 0.0;
-            double ny = 0.0;
-            double nz = 0.0;
-            int coreFaces = 0;
-            int airFaces = 0;
-            int bx = pos.getX();
-            int by = pos.getY();
-            int bz = pos.getZ();
+        VoxelFieldCarve.Builder sharedFieldBuilder = VoxelFieldCarve.fromCorners(boundarySafeSampler)
+            .assumeEmpty(confirmedCore)
+            .origin(origin);
 
-            for (Direction dir : DIRECTIONS) {
-                int qx = bx + dir.getStepX();
-                int qy = by + dir.getStepY();
-                int qz = bz + dir.getStepZ();
-                long qKey = BlockPos.asLong(qx, qy, qz);
-                if (innerBlownSet.contains(qKey)) {
-                    coreFaces++;
-                    nx += dir.getStepX() * 1.15;
-                    ny += dir.getStepY() * 1.15;
-                    nz += dir.getStepZ() * 1.15;
-                } else if (!skinSet.contains(qKey)) {
-                    cursor.set(qx, qy, qz);
-                    if (level.getBlockState(cursor).isAir()) {
-                        airFaces++;
-                        nx += dir.getStepX() * 0.45;
-                        ny += dir.getStepY() * 0.45;
-                        nz += dir.getStepZ() * 0.45;
+        Set<BlockPos> handledAll = new HashSet<>(skinCandidates.size() * 2);
+        for (Map.Entry<VoxelSurfaceStyle, List<BlockPos>> entry : warmBuckets.entrySet()) {
+            VoxelFieldCarve field = sharedFieldBuilder.targets(entry.getValue()).build();
+            VoxelCarveProfile profile = VoxelCarveProfile.blast(0.52f, seed)
+                .withScorch(0.68f)
+                .withHeat(0.58f)
+                .withSurface(entry.getKey());
+            VoxelFieldResult result = TerrainVoxelDamage.carveField(level, field, profile);
+            handledAll.addAll(result.handledPositions());
+        }
+        for (Map.Entry<VoxelSurfaceStyle, List<BlockPos>> entry : coldBuckets.entrySet()) {
+            VoxelFieldCarve field = sharedFieldBuilder.targets(entry.getValue()).build();
+            VoxelCarveProfile profile = VoxelCarveProfile.rough(0.52f, seed)
+                .withScorch(0.0f)
+                .withHeat(0.0f)
+                .withSurface(entry.getKey());
+            VoxelFieldResult result = TerrainVoxelDamage.carveField(level, field, profile);
+            handledAll.addAll(result.handledPositions());
+        }
+        if (handledAll.isEmpty()) return 0;
+
+        // 若表皮方块在雕刻/剪枝中已直接崩塌成空气，且 VoxelCarve 未开启崩塌掉落，按原版战利品表补出掉落物
+        boolean carveDropsOnCollapse = VoxelCarveServerConfig.SPEC.isLoaded()
+            && VoxelCarveServerConfig.DROP_ON_COLLAPSE.get();
+        if (explosion != null && preStates != null && !carveDropsOnCollapse) {
+            for (BlockPos pos : handledAll) {
+                if (level.getBlockState(pos).isAir()) {
+                    BlockState prev = preStates.get(pos);
+                    if (prev != null && !prev.isAir()) {
+                        LootParams.Builder lootBuilder = new LootParams.Builder(level)
+                            .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
+                            .withParameter(LootContextParams.TOOL, ItemStack.EMPTY)
+                            .withOptionalParameter(LootContextParams.THIS_ENTITY, explosion.getDirectSourceEntity());
+                        for (ItemStack drop : prev.getDrops(lootBuilder)) {
+                            Block.popResource(level, pos, drop);
+                        }
                     }
                 }
             }
-
-            // 叠加轻微的爆心方向牵引，确保即便侧壁切面也能平滑朝向爆心凹陷
-            double toOriginX = origin.x - (bx + 0.5);
-            double toOriginY = origin.y - (by + 0.5);
-            double toOriginZ = origin.z - (bz + 0.5);
-            double originDist = Math.sqrt(toOriginX * toOriginX + toOriginY * toOriginY + toOriginZ * toOriginZ);
-            if (originDist > 1e-4) {
-                nx += (toOriginX / originDist) * 0.55;
-                ny += (toOriginY / originDist) * 0.55;
-                nz += (toOriginZ / originDist) * 0.55;
-            }
-            double nLen = Math.sqrt(nx * nx + ny * ny + nz * nz);
-            if (nLen < 1e-4) continue;
-            nx /= nLen;
-            ny /= nLen;
-            nz /= nLen;
-
-            int openFaces = coreFaces + airFaces;
-            ScoopParams scoop = computeSkinScoop(openFaces, matMult, effectiveScale);
-            Vec3 scoopCenter = new Vec3(
-                bx + 0.5 + nx * scoop.centerOffset(),
-                by + 0.5 + ny * scoop.centerOffset(),
-                bz + 0.5 + nz * scoop.centerOffset()
-            );
-
-            float scorch = Math.min(0.92f, 0.52f + 0.08f * openFaces);
-            float heat = BreachMaterialHelper.adjustHeatForMaterial(
-                state,
-                Math.min(0.78f, 0.36f + 0.09f * Math.min(openFaces, 4))
-            );
-            VoxelCarveProfile profile = VoxelCarveProfile.rough(0.42f, baseSeed)
-                .withScorch(scorch)
-                .withHeat(heat);
-
-            TerrainVoxelDamage.carveSphereInBlock(level, pos, scoopCenter, scoop.radius(), profile);
-            carvedCount++;
         }
-        return carvedCount;
+
+        // 仅把服务端确认接管的表皮方块从 toBlow 摘除；未接管的保持原版破坏流程
+        Iterator<BlockPos> it = toBlow.iterator();
+        while (it.hasNext()) {
+            if (handledAll.contains(it.next())) {
+                it.remove();
+            }
+        }
+        return handledAll.size();
     }
 
     /**
@@ -201,11 +254,10 @@ public final class ExplosionRimCarver {
         float blastRadius,
         float scaleMult
     ) {
-        if (blastRadius < 0.75f || !TerrainVoxelDamage.isEnabled()) return 0;
+        if (scaleMult <= 0.01f || blastRadius < 0.75f || !TerrainVoxelDamage.isEnabled()) return 0;
 
         float scanRadius = Math.min(12.0f, Math.max(1.5f, blastRadius * 1.15f));
         double maxDistSqr = (scanRadius + 0.5) * (scanRadius + 0.5);
-        // 仅对抗爆等级低于当前当量阈值的暴露方块进行侵蚀，防止误伤黑曜石等防爆墙体
         float maxErodableResistance = Math.max(12.0f, blastRadius * 8.0f);
 
         int minX = (int) Math.floor(origin.x - scanRadius);
@@ -251,6 +303,7 @@ public final class ExplosionRimCarver {
 
         int baseSeed = hashOriginSeed(origin, level.getGameTime());
         float effectiveScale = Math.max(0.25f, Math.min(2.2f, scaleMult));
+        VoxelSurfaceStyle style = VoxelBreachServerConfig.explosionSurfaceStyle();
         int carvedCount = 0;
 
         for (BlockPos pos : candidates) {
@@ -285,7 +338,6 @@ public final class ExplosionRimCarver {
             ny /= nLen;
             nz /= nLen;
 
-            // 随距离平滑衰减侵蚀深度，坑壁内沿深、外缘浅
             float distFade = Math.max(0.45f, Math.min(1.05f, 1.15f - (float) (dist / (scanRadius + 0.8))));
             ScoopParams scoop = computeSkinScoop(Math.max(1, airFaces), matMult, effectiveScale * distFade);
             Vec3 scoopCenter = new Vec3(
@@ -294,11 +346,13 @@ public final class ExplosionRimCarver {
                 bz + 0.5 + nz * scoop.centerOffset()
             );
 
-            float scorch = Math.min(0.88f, 0.45f + 0.35f * distFade);
-            float heat = BreachMaterialHelper.adjustHeatForMaterial(state, Math.min(0.72f, 0.30f + 0.35f * distFade));
-            VoxelCarveProfile profile = VoxelCarveProfile.rough(0.40f, baseSeed)
+            float scorch = BreachMaterialHelper.adjustScorchForMaterial(state, Math.min(0.70f, 0.30f + 0.36f * distFade));
+            float heat = BreachMaterialHelper.adjustHeatForMaterial(state, Math.min(0.68f, 0.28f + 0.34f * distFade));
+            VoxelSurfaceStyle blockStyle = BreachMaterialHelper.resolveSurfaceStyle(state, style);
+            VoxelCarveProfile profile = VoxelCarveProfile.rough(0.48f, baseSeed)
                 .withScorch(scorch)
-                .withHeat(heat);
+                .withHeat(heat)
+                .withSurface(blockStyle);
             TerrainVoxelDamage.carveSphereInBlock(level, pos, scoopCenter, scoop.radius(), profile);
             carvedCount++;
         }
@@ -306,10 +360,7 @@ public final class ExplosionRimCarver {
     }
 
     /**
-     * 计算单块表皮方块的局部空腔削切球参数（球心外偏量与削切半径）。
-     * <p>
-     * 暴露面越多（凸向坑内的棱角块）削切越深，自然把 MC 的 90° 台阶棱角削成平滑斜坡；
-     * 仅 1 个暴露面的壁面块则稳定保留后半厚实壳层，牢牢贴合背后存活实心块，避免塌穿露平墙。
+     * 计算单块暴露坑壁的局部空腔削切球参数（供回退路径与单元测试使用）。
      *
      * @param openFaces 面向空腔/空气的暴露面数量（{@code 1..6}）
      * @param matMult   方块材质半径倍率
@@ -322,13 +373,119 @@ public final class ExplosionRimCarver {
         float matFactor = 0.72f + 0.28f * Math.max(0.2f, Math.min(1.6f, matMult));
         float scale = Math.max(0.25f, Math.min(2.0f, scaleMult));
 
-        // 1 暴露面：外偏 0.62m，半径 ~0.88m -> 切入深度 ~0.26~0.38m（留厚实外壳贴合后墙）
-        // 2 暴露面（内棱角）：外偏 0.54m，半径 ~0.95m -> 平滑削成 45° 凹面斜坡
-        // 3+ 暴露面（突出孤角）：外偏 0.44m，半径 ~1.02m -> 大幅啃蚀成尖锐残茬或自然崩碎
         float offset = Math.max(0.38f, 0.68f - 0.08f * clampedFaces);
         float baseRadius = 0.82f + 0.075f * clampedFaces;
         float radius = Math.max(0.58f, Math.min(1.22f, baseRadius * matFactor * (0.65f + 0.35f * scale)));
         return new ScoopParams(offset, radius);
+    }
+
+    /**
+     * 构造严格尊重存活实心边界 {@code S} 的光滑角点采样器：
+     * <ul>
+     *     <li>空腔体积为 {@code toBlow ∪ 局部空气}，由三维可分离高斯核计算连续有符号余量；</li>
+     *     <li>对每个网格角点检查相邻 8 格中属于未受损实心块 {@code S}（非空气且不在 {@code toBlow} 中）的数量
+     *         {@code solidCount}：若 {@code solidCount > 0}，则将角点余量钳位至
+     *         {@code <= -0.06 - 0.06 * solidCount}，迫使 {@code skin} 表皮在紧贴 {@code S} 的边缘处自然贴平收口、
+     *         向坑芯平滑斜切，彻底消除 90° 硬截断棱角，同时绝不触碰任何 {@code toBlow} 以外的方块。</li>
+     * </ul>
+     */
+    private static VoxelFieldCarve.Sampler buildBoundarySmoothSampler(
+        ServerLevel level,
+        List<BlockPos> toBlow,
+        LongOpenHashSet blownSet,
+        List<BlockPos> skinCandidates,
+        float smoothRadius,
+        float inset
+    ) {
+        int r = Math.max(1, (int) Math.ceil(3.0 * smoothRadius));
+        double[] weight = new double[2 * r];
+        double sum = 0.0;
+        for (int i = 0; i < weight.length; i++) {
+            double d = i - r + 0.5;
+            weight[i] = smoothRadius < 0.02f ? 1.0 : StrictMath.exp(-0.5 * d * d / (smoothRadius * smoothRadius));
+            sum += weight[i];
+        }
+        for (int i = 0; i < weight.length; i++) {
+            weight[i] /= sum;
+        }
+        double scaleFactor = Math.max(1.0, 2.506628 * smoothRadius);
+
+        int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+        for (BlockPos p : skinCandidates) {
+            int x = p.getX(), y = p.getY(), z = p.getZ();
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+            if (z < minZ) minZ = z;
+            if (z > maxZ) maxZ = z;
+        }
+        minX -= r;
+        maxX += r;
+        minY = Math.max(level.getMinBuildHeight(), minY - r);
+        maxY = Math.min(level.getMaxBuildHeight() - 1, maxY + r);
+        minZ -= r;
+        maxZ += r;
+
+        LongOpenHashSet cavityVolume = new LongOpenHashSet(toBlow.size() * 2 + 256);
+        for (BlockPos p : toBlow) {
+            cavityVolume.add(p.asLong());
+        }
+        LongOpenHashSet survivingSolid = new LongOpenHashSet(512);
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                for (int y = minY; y <= maxY; y++) {
+                    long key = BlockPos.asLong(x, y, z);
+                    if (blownSet.contains(key)) continue;
+                    cursor.set(x, y, z);
+                    if (level.getBlockState(cursor).isAir()) {
+                        cavityVolume.add(key);
+                    } else {
+                        survivingSolid.add(key);
+                    }
+                }
+            }
+        }
+
+        return (gx, gy, gz) -> {
+            double density = 0.0;
+            for (int k = 0; k < weight.length; k++) {
+                double wz = weight[k];
+                int bz = gz + k - r;
+                for (int j = 0; j < weight.length; j++) {
+                    double wyz = weight[j] * wz;
+                    int by = gy + j - r;
+                    double row = 0.0;
+                    for (int i = 0; i < weight.length; i++) {
+                        if (cavityVolume.contains(BlockPos.asLong(gx + i - r, by, bz))) {
+                            row += weight[i];
+                        }
+                    }
+                    density += row * wyz;
+                }
+            }
+            float raw = (float) ((density - 0.5) * scaleFactor - inset);
+
+            int solidCount = 0;
+            for (int dz = 0; dz <= 1; dz++) {
+                int bz = gz - dz;
+                for (int dy = 0; dy <= 1; dy++) {
+                    int by = gy - dy;
+                    for (int dx = 0; dx <= 1; dx++) {
+                        if (survivingSolid.contains(BlockPos.asLong(gx - dx, by, bz))) {
+                            solidCount++;
+                        }
+                    }
+                }
+            }
+            if (solidCount > 0) {
+                float boundaryCap = -0.06f - 0.06f * solidCount;
+                return Math.min(raw, boundaryCap);
+            }
+            return raw;
+        };
     }
 
     private static boolean touchesSurvivingSolid(
@@ -365,7 +522,6 @@ public final class ExplosionRimCarver {
         double toOriginY = origin.y - (y + 0.5);
         double toOriginZ = origin.z - (z + 0.5);
         for (Direction dir : DIRECTIONS) {
-            // 仅接受朝向爆心半球一侧邻接空气的坑壁方块，避免背面的外墙面被误判为坑壁
             double dot = dir.getStepX() * toOriginX + dir.getStepY() * toOriginY + dir.getStepZ() * toOriginZ;
             if (dot <= -0.15) continue;
             cursor.set(x + dir.getStepX(), y + dir.getStepY(), z + dir.getStepZ());
@@ -385,7 +541,7 @@ public final class ExplosionRimCarver {
     }
 
     /**
-     * 单块表皮削切球参数。
+     * 单块暴露坑壁削切球参数。
      *
      * @param centerOffset 削切球心从方块中心沿空腔法线向外偏移的距离（米）
      * @param radius       削切球半径（米）

@@ -1,5 +1,6 @@
 package io.github.sweetzonzi.voxel_breach.config;
 
+import io.github.sweetzonzi.voxel_carve.api.VoxelSurfaceStyle;
 import net.minecraftforge.common.ForgeConfigSpec;
 
 /**
@@ -23,6 +24,10 @@ public final class VoxelBreachServerConfig {
     public static final ForgeConfigSpec.BooleanValue VANILLA_FIREBALL_CARVING;
     /** 是否启用原版高速箭矢/三叉戟命中时的微小冷动能表皮弹痕（默认 {@code true}）。 */
     public static final ForgeConfigSpec.BooleanValue VANILLA_ARROW_CHIP;
+    /** 爆炸弹坑默认几何切面风格（默认 {@link VoxelSurfaceStyle#BLOCKY}）。 */
+    public static final ForgeConfigSpec.EnumValue<VoxelSurfaceStyle> EXPLOSION_SURFACE_STYLE;
+    /** 投射物弹孔与撞击坑默认几何切面风格（默认 {@link VoxelSurfaceStyle#CHIPPED}）。 */
+    public static final ForgeConfigSpec.EnumValue<VoxelSurfaceStyle> PROJECTILE_SURFACE_STYLE;
 
     // ==================== 第三方联动开关 ====================
     /** 是否启用 TaCZ 枪械子弹微体素弹孔联动（默认 {@code true}）。 */
@@ -46,8 +51,8 @@ public final class VoxelBreachServerConfig {
             .comment("Carve jagged scorched sub-voxel rims on surviving blocks around explosions (default: true)")
             .define("explosionRimCarving", true);
         EXPLOSION_RIM_SCALE = builder
-            .comment("Global radius multiplier for explosion rim sub-voxel carving (default: 1.0)")
-            .defineInRange("explosionRimScale", 1.0, 0.2, 3.0);
+            .comment("Global radius multiplier for explosion rim sub-voxel carving (default: 1.0; set 0.0 to disable)")
+            .defineInRange("explosionRimScale", 1.0, 0.0, 3.0);
         PROJECTILE_CARVE_SCALE = builder
             .comment("Global radius multiplier for projectile bullet holes and impacts across vanilla, TaCZ, and SuperbWarfare (default: 1.0)")
             .defineInRange("projectileCarveScale", 1.0, 0.2, 3.0);
@@ -60,6 +65,12 @@ public final class VoxelBreachServerConfig {
         VANILLA_ARROW_CHIP = builder
             .comment("Carve subtle kinetic chips when fast vanilla arrows or tridents strike blocks (default: true)")
             .define("arrowChipCarving", true);
+        EXPLOSION_SURFACE_STYLE = builder
+            .comment("Surface fracture style for explosion craters: STANDARD, CHIPPED, or BLOCKY (default: BLOCKY)")
+            .defineEnum("explosionSurfaceStyle", VoxelSurfaceStyle.BLOCKY);
+        PROJECTILE_SURFACE_STYLE = builder
+            .comment("Surface fracture style for projectile bullet holes and impacts: STANDARD, CHIPPED, or BLOCKY (default: CHIPPED)")
+            .defineEnum("projectileSurfaceStyle", VoxelSurfaceStyle.CHIPPED);
         builder.pop();
 
         builder.comment("Optional mod compatibility toggles").push("compat");
@@ -117,6 +128,16 @@ public final class VoxelBreachServerConfig {
     /** @return 是否启用原版高速箭矢/三叉戟表皮崩痕 */
     public static boolean isVanillaArrowChipEnabled() {
         return !SPEC.isLoaded() || VANILLA_ARROW_CHIP.get();
+    }
+
+    /** @return 爆炸弹坑默认几何切面风格 */
+    public static VoxelSurfaceStyle explosionSurfaceStyle() {
+        return SPEC.isLoaded() ? EXPLOSION_SURFACE_STYLE.get() : VoxelSurfaceStyle.BLOCKY;
+    }
+
+    /** @return 投射物弹孔默认几何切面风格 */
+    public static VoxelSurfaceStyle projectileSurfaceStyle() {
+        return SPEC.isLoaded() ? PROJECTILE_SURFACE_STYLE.get() : VoxelSurfaceStyle.CHIPPED;
     }
 
     /** @return 是否启用 TaCZ 联动 */

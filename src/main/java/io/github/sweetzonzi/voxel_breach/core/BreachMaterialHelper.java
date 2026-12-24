@@ -1,5 +1,6 @@
 package io.github.sweetzonzi.voxel_breach.core;
 
+import io.github.sweetzonzi.voxel_carve.api.VoxelSurfaceStyle;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
@@ -60,6 +61,36 @@ public final class BreachMaterialHelper {
         if (baseHeat <= 0.01f) return 0f;
         float mult = BreachMaterialRegistry.resolve(state).heatMultiplier();
         return Math.max(0f, Math.min(1.0f, baseHeat * mult));
+    }
+
+    /**
+     * 按数据包 {@code heat_multiplier} 调制目标方块的静态焦黑强度（冷材质如冰雪/树叶不焦黑）。
+     *
+     * @param state      目标方块状态
+     * @param baseScorch 基础焦黑强度（{@code [0, 1]}）
+     * @return 调整后的焦黑强度（{@code [0, 1]}）
+     */
+    public static float adjustScorchForMaterial(@NotNull BlockState state, float baseScorch) {
+        if (baseScorch <= 0.01f) return 0f;
+        float mult = Math.min(1.0f, BreachMaterialRegistry.resolve(state).heatMultiplier());
+        if (mult <= 0.01f) return 0f;
+        return Math.max(0f, Math.min(1.0f, baseScorch * mult));
+    }
+
+    /**
+     * 解析目标方块的表面雕刻风格：数据包规则显式指定 {@code surface_style} 时优先采用，否则回退 {@code fallback}。
+     *
+     * @param state    目标方块状态
+     * @param fallback 服务端全局默认风格
+     * @return 生效的 {@link VoxelSurfaceStyle}
+     */
+    @NotNull
+    public static VoxelSurfaceStyle resolveSurfaceStyle(
+        @NotNull BlockState state,
+        @NotNull VoxelSurfaceStyle fallback
+    ) {
+        VoxelSurfaceStyle override = BreachMaterialRegistry.resolve(state).surfaceStyle();
+        return override != null ? override : fallback;
     }
 
     /**

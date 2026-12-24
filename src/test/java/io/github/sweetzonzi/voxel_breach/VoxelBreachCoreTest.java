@@ -5,6 +5,7 @@ import io.github.sweetzonzi.voxel_breach.core.BreachDamageCurve;
 import io.github.sweetzonzi.voxel_breach.core.BreachMaterialHelper;
 import io.github.sweetzonzi.voxel_breach.core.BreachMaterialRegistry;
 import io.github.sweetzonzi.voxel_breach.core.ExplosionRimCarver;
+import io.github.sweetzonzi.voxel_carve.api.VoxelSurfaceStyle;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
@@ -39,12 +40,14 @@ class VoxelBreachCoreTest {
     }
 
     @Test
+    @SuppressWarnings("removal")
     void materialRuleParsingAndExactOverridesTagPerField() {
         var tagJson = JsonParser.parseString("""
             {
               "blocks": ["#minecraft:ice", "#minecraft:snow"],
               "radius_multiplier": 1.15,
-              "heat_multiplier": 0.0
+              "heat_multiplier": 0.0,
+              "surface_style": "chipped"
             }
             """).getAsJsonObject();
         var exactJson = JsonParser.parseString("""
@@ -53,19 +56,31 @@ class VoxelBreachCoreTest {
               "radius_multiplier": 0.75
             }
             """).getAsJsonObject();
+        var styleOnlyJson = JsonParser.parseString("""
+            {
+              "blocks": ["minecraft:packed_ice"],
+              "surface_style": "standard"
+            }
+            """).getAsJsonObject();
 
         var tagRule = BreachMaterialRegistry.parseRule(new ResourceLocation("test", "cold"), tagJson);
         var exactRule = BreachMaterialRegistry.parseRule(new ResourceLocation("test", "blue_ice"), exactJson);
+        var styleOnlyRule = BreachMaterialRegistry.parseRule(new ResourceLocation("test", "packed_ice"), styleOnlyJson);
         assertNotNull(tagRule);
         assertNotNull(exactRule);
+        assertNotNull(styleOnlyRule);
         assertEquals(2, tagRule.targets().size());
         assertTrue(Float.isNaN(tagRule.values().depthMultiplier()));
 
-        // 具体方块 ID 覆盖 radius_multiplier，同时继承 tag 层的 heat_multiplier=0.0 与默认 depth_multiplier=1.0
         var resolved = BreachMaterialRegistry.resolveValues(List.of(tagRule.values()), List.of(exactRule.values()));
         assertEquals(0.75f, resolved.radiusMultiplier(), 1e-5f);
         assertEquals(1.0f, resolved.depthMultiplier(), 1e-5f);
         assertEquals(0.0f, resolved.heatMultiplier(), 1e-5f);
+        assertEquals(VoxelSurfaceStyle.CHIPPED, resolved.surfaceStyle());
+
+        var overriddenStyle = BreachMaterialRegistry.resolveValues(List.of(tagRule.values()), List.of(styleOnlyRule.values()));
+        assertEquals(1.15f, overriddenStyle.radiusMultiplier(), 1e-5f);
+        assertEquals(VoxelSurfaceStyle.STANDARD, overriddenStyle.surfaceStyle());
     }
 
     @Test

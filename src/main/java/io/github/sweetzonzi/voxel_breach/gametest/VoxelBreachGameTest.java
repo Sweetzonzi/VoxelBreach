@@ -5,6 +5,7 @@ import io.github.sweetzonzi.voxel_breach.core.BreachBudgetGuard;
 import io.github.sweetzonzi.voxel_breach.core.BreachMaterialHelper;
 import io.github.sweetzonzi.voxel_breach.core.ExplosionRimCarver;
 import io.github.sweetzonzi.voxel_carve.api.TerrainVoxelDamage;
+import io.github.sweetzonzi.voxel_carve.api.VoxelSurfaceStyle;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -44,7 +45,7 @@ public final class VoxelBreachGameTest {
         helper.setBlock(2, 2, 2, Blocks.AIR);
         BlockPos center = helper.absolutePos(new BlockPos(2, 2, 2));
 
-        level.explode(null, center.getX() + 0.5, center.getY() + 0.5, center.getZ() + 0.5, 2.2f, Level.ExplosionInteraction.TNT);
+        level.explode(null, center.getX() + 0.5, center.getY() + 0.5, center.getZ() + 0.5, 3.0f, Level.ExplosionInteraction.TNT);
 
         int damagedSurvivors = 0;
         for (int dx = 0; dx <= 4; dx++) {
@@ -134,12 +135,22 @@ public final class VoxelBreachGameTest {
     @GameTest(template = TEMPLATE, batch = "voxelBreachMaterials", timeoutTicks = 40)
     public static void dataDrivenMaterialRulesLoadAndModulateHeat(GameTestHelper helper) {
         float iceHeat = BreachMaterialHelper.adjustHeatForMaterial(Blocks.ICE.defaultBlockState(), 0.8f);
+        float iceScorch = BreachMaterialHelper.adjustScorchForMaterial(Blocks.ICE.defaultBlockState(), 0.8f);
         float stoneHeat = BreachMaterialHelper.adjustHeatForMaterial(Blocks.STONE.defaultBlockState(), 0.8f);
         float ironHeat = BreachMaterialHelper.adjustHeatForMaterial(Blocks.IRON_BLOCK.defaultBlockState(), 0.6f);
 
-        helper.assertTrue(iceHeat == 0f, "内置 cold_materials.json 应将冰块的红热系数压至 0，实际=" + iceHeat);
+        VoxelSurfaceStyle dirtStyle = BreachMaterialHelper.resolveSurfaceStyle(Blocks.DIRT.defaultBlockState(), VoxelSurfaceStyle.BLOCKY);
+        VoxelSurfaceStyle planksStyle = BreachMaterialHelper.resolveSurfaceStyle(Blocks.OAK_PLANKS.defaultBlockState(), VoxelSurfaceStyle.BLOCKY);
+        VoxelSurfaceStyle ironStyle = BreachMaterialHelper.resolveSurfaceStyle(Blocks.IRON_BLOCK.defaultBlockState(), VoxelSurfaceStyle.BLOCKY);
+        VoxelSurfaceStyle stoneStyle = BreachMaterialHelper.resolveSurfaceStyle(Blocks.STONE_BRICKS.defaultBlockState(), VoxelSurfaceStyle.BLOCKY);
+
+        helper.assertTrue(iceHeat == 0f && iceScorch == 0f, "内置 cold_materials.json 应将冰块的红热与焦黑系数压至 0");
         helper.assertTrue(Math.abs(stoneHeat - 0.8f) < 1e-4f, "未配置覆写的石头应保持原始红热 0.8，实际=" + stoneHeat);
         helper.assertTrue(ironHeat > 0.7f, "内置 metals.json 应抬高铁块的红热系数，实际=" + ironHeat);
+        helper.assertTrue(dirtStyle == VoxelSurfaceStyle.CHIPPED, "内置 soft_and_wood.json 应将泥土表面风格设为 CHIPPED");
+        helper.assertTrue(planksStyle == VoxelSurfaceStyle.CHIPPED, "内置 soft_and_wood.json 应将木板表面风格设为 CHIPPED");
+        helper.assertTrue(ironStyle == VoxelSurfaceStyle.STANDARD, "内置 metals.json 应将铁块表面风格设为 STANDARD");
+        helper.assertTrue(stoneStyle == VoxelSurfaceStyle.BLOCKY, "未覆写的石砖应回退默认 BLOCKY");
         helper.succeed();
     }
 }
