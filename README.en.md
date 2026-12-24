@@ -17,12 +17,12 @@
   - **Fireballs & Wither Skulls**: Ghast fireballs, Blaze fireballs, and Wither skulls carve hot, glowing craters that cool down into scorched stone.
   - **High-Speed Arrows & Tridents**: Fast impacts leave subtle cold kinetic chips on block surfaces.
 - **TaCZ (Timeless and Classics Zero) Soft Compatibility**
-  - Automatically carves bullet holes scaled by a unified continuous damage curve, with hot/glowing edges for heavy rounds.
+  - Automatically carves bullet holes scaled by a unified logarithmic damage curve, with hot/glowing edges for heavy rounds, and cleanly hides flat bullet-hole decals on carved blocks so 3D holes stay unobstructed (uncarvable blocks keep their original decals).
   - Automatically yields when `tacz_ballistic` is present to avoid duplicate carving (overridable in config).
 - **SuperbWarfare (SBW) Soft Compatibility**
-  - Supports public `0.8.8`, `0.8.9.2`, and `0.8.10+` out of the box, covering kinetic projectiles, penetrating rounds, incendiary/dragon-breath rounds, and `CustomExplosion` crater rims.
-- **Zero Mixins & Zero Hard Dependencies**
-  - Built purely on event listeners and runtime `MethodHandles` soft bindings. Works standalone in vanilla worlds without TaCZ or SuperbWarfare installed.
+  - Supports public `0.8.8`, `0.8.9.2`, and `0.8.10+` out of the box, covering kinetic projectiles, penetrating rounds, incendiary/dragon-breath rounds, `CustomExplosion` directional skin-peeling craters, and automatic decal suppression on carved holes.
+- **Zero Vanilla Mixins & Zero Hard Dependencies**
+  - Built on event listeners, runtime `MethodHandles` soft bindings, and optional per-mod client decal Mixins gated by `IMixinConfigPlugin` (never loaded when TaCZ/SBW are absent, zero hooks into vanilla particle paths). Works standalone in vanilla worlds.
 - **Continuous Material Baseline + Data-Driven Overrides**
   - All vanilla and modded blocks automatically scale smoothly from their hardness (`destroySpeed`) and blast resistance (`explosionResistance`).
   - Customize radius, depth, or heat multipliers for any block ID or `#tag` via `data/<namespace>/voxel_breach/materials/*.json`, alongside VoxelCarve's `#voxel_carve:uncarvable` / `#voxel_carve:carvable` block filters and progressive recovery.

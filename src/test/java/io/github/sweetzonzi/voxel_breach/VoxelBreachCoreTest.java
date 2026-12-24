@@ -97,16 +97,15 @@ class VoxelBreachCoreTest {
     }
 
     @Test
-    void explosionRimUsesUnifiedSphereRadiusWithoutConcentricRingArtifact() {
-        float rStone = ExplosionRimCarver.computeUnifiedBlockRadius(3.2f, 1.0f, 1.0f);
-        float rBrick = ExplosionRimCarver.computeUnifiedBlockRadius(3.2f, 0.97f, 1.0f);
-        float rObsidian = ExplosionRimCarver.computeUnifiedBlockRadius(3.2f, 0.42f, 1.0f);
-        float rScaled = ExplosionRimCarver.computeUnifiedBlockRadius(3.2f, 1.0f, 1.25f);
+    void skinPeelingScoopDeepensWithExposedFacesAndRespectsMaterial() {
+        var wall1 = ExplosionRimCarver.computeSkinScoop(1, 1.0f, 1.0f);
+        var corner2 = ExplosionRimCarver.computeSkinScoop(2, 1.0f, 1.0f);
+        var tooth3 = ExplosionRimCarver.computeSkinScoop(3, 1.0f, 1.0f);
+        var hardWall = ExplosionRimCarver.computeSkinScoop(1, 0.45f, 1.0f);
 
-        assertEquals(3.2f, rStone, 1e-4f, "石头基线应严格落在统一球面半径上");
-        assertTrue(Math.abs(rStone - rBrick) < 0.05f, "邻接的砖与石砖应严丝合缝地落在同一球面上");
-        assertTrue(rObsidian < rStone && rObsidian > 2.5f, "更硬的方块应略微内收但仍连贯");
-        assertTrue(rScaled > rStone);
-        assertEquals(0f, ExplosionRimCarver.computeUnifiedBlockRadius(3.2f, 0f, 1.0f), 1e-6f);
+        assertTrue(wall1.centerOffset() > corner2.centerOffset() && corner2.centerOffset() > tooth3.centerOffset());
+        assertTrue(wall1.radius() < corner2.radius() && corner2.radius() < tooth3.radius(), "暴露面越多的凸起棱角应削切越深");
+        assertTrue(hardWall.radius() < wall1.radius(), "更硬材质的表皮削切应更浅");
+        assertTrue(wall1.radius() - wall1.centerOffset() < 0.45f, "单暴露面壁块切深应小于半格以保留后壁壳层");
     }
 }

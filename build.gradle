@@ -72,6 +72,10 @@ sourceSets.test {
     runtimeClasspath += sourceSets.main.runtimeClasspath
 }
 
+mixin {
+    config "${mod_id}.mixins.json"
+}
+
 dependencies {
     compileOnly 'org.jetbrains:annotations:24.1.0'
     modImplementation "io.github.sweetzonzi:voxel_carve-${minecraft_version}-forge:${voxel_carve_version}"
@@ -123,7 +127,8 @@ tasks.named('jar', Jar) {
                 'Specification-Version' : '1',
                 'Implementation-Title'  : project.name,
                 'Implementation-Version': project.version,
-                'Implementation-Vendor' : mod_authors
+                'Implementation-Vendor' : mod_authors,
+                'MixinConfigs'          : "${mod_id}.mixins.json"
         ])
     }
 }

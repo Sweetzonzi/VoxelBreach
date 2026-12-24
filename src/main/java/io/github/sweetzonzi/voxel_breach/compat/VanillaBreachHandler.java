@@ -70,7 +70,7 @@ public final class VanillaBreachHandler {
         if (!explosion.interactsWithBlocks()) return;
         if (explosion.getToBlow().isEmpty()) return;
 
-        ExplosionRimCarver.carveFromToBlow(
+        ExplosionRimCarver.peelAndCarveToBlow(
             level,
             explosion.getPosition(),
             explosion.getToBlow(),

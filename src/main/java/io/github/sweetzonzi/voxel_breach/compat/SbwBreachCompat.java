@@ -138,8 +138,8 @@ public final class SbwBreachCompat {
 
         float scale = VoxelBreachServerConfig.explosionRimScale();
         if (!explosion.getToBlow().isEmpty()) {
-            // 0.8.8 路径：toBlow 尚未清空，直接走 O(|表面积|) 外边界壳雕刻
-            ExplosionRimCarver.carveFromToBlow(level, explosion.getPosition(), explosion.getToBlow(), scale);
+            // 0.8.8 路径：toBlow 尚未清空，直接走外层剥壳平滑雕刻
+            ExplosionRimCarver.peelAndCarveToBlow(level, explosion.getPosition(), explosion.getToBlow(), scale);
         } else if (mhExplosionGetRadius != null) {
             // 0.8.9.2+ 路径：tier-0 已同步破坏并清空 toBlow，按标称半径沿已炸空腔体坑壁雕刻
             try {
