@@ -6,105 +6,103 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * 基于方块硬度（{@code destroySpeed}）与数据驱动标签（{@link BreachTags#FRAGILE}、{@link BreachTags#REINFORCED}）
- * 计算微体素弹孔尺寸、穿透深度与热/焦黑视觉响应系数。
+ * 基于原版方块物理属性（挖掘硬度 {@code destroySpeed} 与防爆等级 {@code explosionResistance}）的
+ * 连续基线曲线，叠加 {@link BreachMaterialRegistry} 数据包规则倍率，计算微体素弹孔尺寸、钻深与红热响应。
  */
 public final class BreachMaterialHelper {
+
+    /** 石头基准韧性（{@code hardness=1.5, blastResistance=6.0}），该处基线倍率为 {@code 1.0}。 */
+    private static final double STONE_TOUGHNESS_REF = 0.70 * Math.log1p(1.5) + 0.30 * Math.log1p(6.0);
 
     private BreachMaterialHelper() {
     }
 
     /**
-     * 按方块硬度与标签计算弹孔半径缩放系数（范围约 {@code [0.45, 1.45]}）。
+     * 计算指定方块的综合弹孔半径倍率（连续硬度/防爆基线 × 数据包 {@code radius_multiplier}）。
      *
      * @param level 方块所在世界
      * @param pos   方块坐标
      * @param state 方块状态
-     * @return 半径倍率
+     * @return 半径倍率（不可破坏或规则显式归零时返回 {@code 0f}）
      */
     public static float radiusMultiplier(@NotNull BlockGetter level, @NotNull BlockPos pos, @NotNull BlockState state) {
         float hardness = state.getDestroySpeed(level, pos);
-        return radiusMultiplierForHardness(hardness, state.is(BreachTags.FRAGILE), state.is(BreachTags.REINFORCED));
-    }
-
-    /**
-     * 纯数值计算弹孔半径倍率（供纯 JVM 单元测试直接验证）。
-     *
-     * @param hardness   方块 {@code destroySpeed}（{@code < 0} 表示不可破坏）
-     * @param fragile    是否命中 {@link BreachTags#FRAGILE}
-     * @param reinforced 是否命中 {@link BreachTags#REINFORCED}
-     * @return 半径倍率（不可破坏时返回 {@code 0f}）
-     */
-    public static float radiusMultiplierForHardness(float hardness, boolean fragile, boolean reinforced) {
         if (hardness < 0f) return 0f;
-        float base;
-        if (hardness <= 0.6f) {
-            base = 1.25f;
-        } else if (hardness <= 2.5f) {
-            base = 1.00f;
-        } else if (hardness <= 6.0f) {
-            base = 0.84f;
-        } else if (hardness <= 20.0f) {
-            base = 0.68f;
-        } else {
-            base = 0.52f;
-        }
-        if (fragile) base *= 1.18f;
-        if (reinforced) base *= 0.78f;
-        return Math.max(0.45f, Math.min(1.45f, base));
+        float blast = state.getBlock().getExplosionResistance();
+        BreachMaterialRegistry.MaterialModifier mod = BreachMaterialRegistry.resolve(state);
+        return clampFinal(baseRadiusMultiplier(hardness, blast) * mod.radiusMultiplier(), 3.0f);
     }
 
     /**
-     * 计算穿孔穿透深度缩放系数（硬质方块显著压缩钻深，软质方块允许更深穿孔）。
+     * 计算指定方块的综合穿孔深度倍率（连续硬度/防爆基线 × 数据包 {@code depth_multiplier}）。
      *
      * @param level 方块所在世界
      * @param pos   方块坐标
      * @param state 方块状态
-     * @return 穿透深度倍率，范围 {@code [0.30, 1.50]}
+     * @return 深度倍率（不可破坏或规则显式归零时返回 {@code 0f}）
      */
     public static float depthMultiplier(@NotNull BlockGetter level, @NotNull BlockPos pos, @NotNull BlockState state) {
         float hardness = state.getDestroySpeed(level, pos);
-        return depthMultiplierForHardness(hardness, state.is(BreachTags.FRAGILE), state.is(BreachTags.REINFORCED));
-    }
-
-    /**
-     * 纯数值计算穿透深度倍率。
-     *
-     * @param hardness   方块 {@code destroySpeed}
-     * @param fragile    是否脆弱材质
-     * @param reinforced 是否强化/金属材质
-     * @return 深度倍率
-     */
-    public static float depthMultiplierForHardness(float hardness, boolean fragile, boolean reinforced) {
         if (hardness < 0f) return 0f;
-        float base;
-        if (hardness <= 0.6f) {
-            base = 1.35f;
-        } else if (hardness <= 2.5f) {
-            base = 1.00f;
-        } else if (hardness <= 6.0f) {
-            base = 0.76f;
-        } else if (hardness <= 20.0f) {
-            base = 0.52f;
-        } else {
-            base = 0.34f;
-        }
-        if (fragile) base *= 1.15f;
-        if (reinforced) base *= 0.72f;
-        return Math.max(0.30f, Math.min(1.50f, base));
+        float blast = state.getBlock().getExplosionResistance();
+        BreachMaterialRegistry.MaterialModifier mod = BreachMaterialRegistry.resolve(state);
+        return clampFinal(baseDepthMultiplier(hardness, blast) * mod.depthMultiplier(), 3.0f);
     }
 
     /**
-     * 计算金属/强化材质在高速撞击下的附加红热系数（金属受高速穿甲弹撞击更易出现熔融火星光晕）。
+     * 按数据包 {@code heat_multiplier} 调制目标方块的红热发光强度。
      *
-     * @param state      目标方块状态
-     * @param baseHeat   弹种基础热强度（{@code [0, 1]}）
+     * @param state    目标方块状态
+     * @param baseHeat 弹种基础热强度（{@code [0, 1]}）
      * @return 调整后的热强度（{@code [0, 1]}）
      */
     public static float adjustHeatForMaterial(@NotNull BlockState state, float baseHeat) {
         if (baseHeat <= 0.01f) return 0f;
-        if (state.is(BreachTags.FRAGILE)) return baseHeat * 0.35f;
-        if (state.is(BreachTags.REINFORCED)) return Math.min(1.0f, baseHeat * 1.25f);
-        return baseHeat;
+        float mult = BreachMaterialRegistry.resolve(state).heatMultiplier();
+        return Math.max(0f, Math.min(1.0f, baseHeat * mult));
+    }
+
+    /**
+     * 纯数值计算弹孔半径连续基线（供纯 JVM 单测直接校验）。
+     * <p>
+     * 以石头（{@code hardness=1.5, blastResistance=6.0}）为 {@code 1.0} 基准，
+     * 随对数综合韧性平滑衰减至 {@code [0.42, 1.35]}。
+     *
+     * @param hardness        方块 {@code destroySpeed}（{@code < 0} 返回 {@code 0f}）
+     * @param blastResistance 方块防爆等级
+     * @return 基础半径倍率
+     */
+    public static float baseRadiusMultiplier(float hardness, float blastResistance) {
+        if (hardness < 0f) return 0f;
+        double toughness = computeToughness(hardness, blastResistance);
+        double raw = Math.exp(-0.24 * (toughness - STONE_TOUGHNESS_REF));
+        return (float) Math.max(0.42, Math.min(1.35, raw));
+    }
+
+    /**
+     * 纯数值计算穿孔深度连续基线（供纯 JVM 单测直接校验）。
+     * <p>
+     * 以石头为 {@code 1.0} 基准，随对数综合韧性平滑衰减至 {@code [0.28, 1.45]}。
+     *
+     * @param hardness        方块 {@code destroySpeed}（{@code < 0} 返回 {@code 0f}）
+     * @param blastResistance 方块防爆等级
+     * @return 基础穿透深度倍率
+     */
+    public static float baseDepthMultiplier(float hardness, float blastResistance) {
+        if (hardness < 0f) return 0f;
+        double toughness = computeToughness(hardness, blastResistance);
+        double raw = Math.exp(-0.34 * (toughness - STONE_TOUGHNESS_REF));
+        return (float) Math.max(0.28, Math.min(1.45, raw));
+    }
+
+    private static double computeToughness(float hardness, float blastResistance) {
+        double h = Math.max(0.0, hardness);
+        double r = Math.max(0.0, blastResistance);
+        return 0.70 * Math.log1p(h) + 0.30 * Math.log1p(r);
+    }
+
+    private static float clampFinal(float value, float max) {
+        if (!Float.isFinite(value) || value <= 0f) return 0f;
+        return Math.min(max, value);
     }
 }

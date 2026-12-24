@@ -2,6 +2,7 @@ package io.github.sweetzonzi.voxel_breach.gametest;
 
 import io.github.sweetzonzi.voxel_breach.VoxelBreach;
 import io.github.sweetzonzi.voxel_breach.core.BreachBudgetGuard;
+import io.github.sweetzonzi.voxel_breach.core.BreachMaterialHelper;
 import io.github.sweetzonzi.voxel_breach.core.ExplosionRimCarver;
 import io.github.sweetzonzi.voxel_carve.api.TerrainVoxelDamage;
 import net.minecraft.core.BlockPos;
@@ -21,7 +22,8 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
  * 1. 原版爆炸（ExplosionEvent.Detonate）自动在外围存活砖块上雕刻微体素弹坑边缘；
  * 2. 原版烈焰弹命中自动留下微体素灼烧弹坑；
  * 3. 无 toBlow 暴露坑壁路径（模拟 SBW 0.8.9.2 CustomExplosion）正确沿空气-实心坑壁雕刻；
- * 4. 单 tick 预算上限与同方块轻武器连发冷却护栏生效。
+ * 4. 单 tick 预算上限与同方块轻武器连发冷却护栏生效；
+ * 5. 数据包材质规则（cold_materials.json / metals.json）在服务端自动加载并调制方块热反应。
  */
 @GameTestHolder(VoxelBreach.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -39,7 +41,6 @@ public final class VoxelBreachGameTest {
                 }
             }
         }
-        // 中央留一个爆心格，让小当量爆炸炸掉内圈并在外围砖墙上留下参差微体素边缘
         helper.setBlock(2, 2, 2, Blocks.AIR);
         BlockPos center = helper.absolutePos(new BlockPos(2, 2, 2));
 
@@ -94,7 +95,6 @@ public final class VoxelBreachGameTest {
                 }
             }
         }
-        // 模拟 SBW 0.8.9.2 CustomExplosion 已预先炸空内腔（1x1x1 空腔）
         helper.setBlock(2, 2, 2, Blocks.AIR);
         BlockPos center = helper.absolutePos(new BlockPos(2, 2, 2));
 
@@ -122,6 +122,18 @@ public final class VoxelBreachGameTest {
         helper.assertTrue(BreachBudgetGuard.acquireBlockBudget(level, 20, 10) == 9, "同 tick 剩余配额应精确扣减为 9");
         helper.assertTrue(BreachBudgetGuard.acquireBlockBudget(level, 5, 10) == 0, "配额耗尽后同 tick 应返回 0");
         BreachBudgetGuard.clear(level);
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE, batch = "voxelBreachMaterials", timeoutTicks = 40)
+    public static void dataDrivenMaterialRulesLoadAndModulateHeat(GameTestHelper helper) {
+        float iceHeat = BreachMaterialHelper.adjustHeatForMaterial(Blocks.ICE.defaultBlockState(), 0.8f);
+        float stoneHeat = BreachMaterialHelper.adjustHeatForMaterial(Blocks.STONE.defaultBlockState(), 0.8f);
+        float ironHeat = BreachMaterialHelper.adjustHeatForMaterial(Blocks.IRON_BLOCK.defaultBlockState(), 0.6f);
+
+        helper.assertTrue(iceHeat == 0f, "内置 cold_materials.json 应将冰块的红热系数压至 0，实际=" + iceHeat);
+        helper.assertTrue(Math.abs(stoneHeat - 0.8f) < 1e-4f, "未配置覆写的石头应保持原始红热 0.8，实际=" + stoneHeat);
+        helper.assertTrue(ironHeat > 0.7f, "内置 metals.json 应抬高铁块的红热系数，实际=" + ironHeat);
         helper.succeed();
     }
 }

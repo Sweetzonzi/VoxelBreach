@@ -3,6 +3,7 @@ package io.github.sweetzonzi.voxel_breach.compat;
 import io.github.sweetzonzi.voxel_breach.config.VoxelBreachServerConfig;
 import io.github.sweetzonzi.voxel_breach.core.BreachBudgetGuard;
 import io.github.sweetzonzi.voxel_breach.core.BreachCarveHelper;
+import io.github.sweetzonzi.voxel_breach.core.BreachMaterialRegistry;
 import io.github.sweetzonzi.voxel_breach.core.ExplosionRimCarver;
 import io.github.sweetzonzi.voxel_carve.api.TerrainVoxelDamage;
 import net.minecraft.core.BlockPos;
@@ -18,6 +19,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.AddReloadListenerEvent;
 import net.minecraftforge.event.entity.ProjectileImpactEvent;
 import net.minecraftforge.event.level.ExplosionEvent;
 import net.minecraftforge.event.level.LevelEvent;
@@ -27,6 +29,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 /**
  * 原版与通用 Forge 事件联动处理器：
  * <ul>
+ *     <li>{@link AddReloadListenerEvent}：注册数据驱动材质规则重载监听器 {@link BreachMaterialRegistry}；</li>
  *     <li>{@link ExplosionEvent.Detonate}：在原版 TNT、苦力怕、末影水晶、床、凋灵及所有标准 Forge 爆炸
  *         （含 TaCZ 爆炸弹）的炸坑外围存活方块上雕刻参差焦黑红热弹坑边缘；对 SBW {@code CustomExplosion}
  *         自动路由至 {@link SbwBreachCompat}；</li>
@@ -39,6 +42,21 @@ public final class VanillaBreachHandler {
     private VanillaBreachHandler() {
     }
 
+    /**
+     * 注册数据包材质规则重载监听器。
+     *
+     * @param event Forge 数据包重载监听注册事件
+     */
+    @SubscribeEvent
+    public static void onAddReloadListeners(AddReloadListenerEvent event) {
+        event.addListener(BreachMaterialRegistry.INSTANCE);
+    }
+
+    /**
+     * 处理原版及通用 Forge 爆炸的外缘微体素雕刻。
+     *
+     * @param event 爆炸引爆事件
+     */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onExplosionDetonate(ExplosionEvent.Detonate event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
@@ -60,6 +78,11 @@ public final class VanillaBreachHandler {
         );
     }
 
+    /**
+     * 处理原版火球、凋灵之首、高速箭矢与三叉戟的方块命中雕刻。
+     *
+     * @param event 投射物命中事件
+     */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onProjectileImpact(ProjectileImpactEvent event) {
         if (event.isCanceled()) return;
@@ -78,13 +101,14 @@ public final class VanillaBreachHandler {
         BlockState state = level.getBlockState(pos);
         if (!TerrainVoxelDamage.isBlockCarvable(level, pos, state)) return;
         Vec3 hitLoc = blockHit.getLocation();
+        float scale = VoxelBreachServerConfig.projectileCarveScale();
 
         if (projectile instanceof LargeFireball || projectile instanceof WitherSkull) {
             if (!VoxelBreachServerConfig.isVanillaFireballEnabled()) return;
             if (BreachBudgetGuard.acquireBlockBudget(level, 4) <= 0) return;
             BreachCarveHelper.carveImpactSphere(
                 level, pos, state, hitLoc,
-                0.38f, 0.55f, 0.82f, 0.85f, false
+                0.38f * scale, 0.55f, 0.82f, 0.85f, false
             );
             return;
         }
@@ -94,7 +118,7 @@ public final class VanillaBreachHandler {
             if (!BreachBudgetGuard.tryAcquireLightHit(level, pos)) return;
             BreachCarveHelper.carveImpactSphere(
                 level, pos, state, hitLoc,
-                0.15f, 0.45f, 0.72f, 0.80f, true
+                0.15f * scale, 0.45f, 0.72f, 0.80f, true
             );
             return;
         }
@@ -105,9 +129,9 @@ public final class VanillaBreachHandler {
             if (speedSqr < 1.44) return; // 仅高速箭矢/满蓄力弓/弩/三叉戟留下表皮微痕
             if (!BreachBudgetGuard.tryAcquireLightHit(level, pos)) return;
             float speed = (float) Math.sqrt(speedSqr);
-            float baseRadius = (projectile instanceof ThrownTrident)
+            float baseRadius = ((projectile instanceof ThrownTrident)
                 ? Math.min(0.085f, 0.055f + speed * 0.008f)
-                : Math.min(0.068f, 0.038f + speed * 0.007f);
+                : Math.min(0.068f, 0.038f + speed * 0.007f)) * scale;
             BreachCarveHelper.carveImpactSphere(
                 level, pos, state, hitLoc,
                 baseRadius, 0.28f, 0f, 0f, true
@@ -115,6 +139,11 @@ public final class VanillaBreachHandler {
         }
     }
 
+    /**
+     * 维度卸载时释放对应的节流状态缓存。
+     *
+     * @param event 维度卸载事件
+     */
     @SubscribeEvent
     public static void onLevelUnload(LevelEvent.Unload event) {
         if (event.getLevel() instanceof ServerLevel level) {

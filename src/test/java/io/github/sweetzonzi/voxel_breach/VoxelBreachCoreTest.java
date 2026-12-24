@@ -1,32 +1,90 @@
 package io.github.sweetzonzi.voxel_breach;
 
+import com.google.gson.JsonParser;
+import io.github.sweetzonzi.voxel_breach.core.BreachDamageCurve;
 import io.github.sweetzonzi.voxel_breach.core.BreachMaterialHelper;
+import io.github.sweetzonzi.voxel_breach.core.BreachMaterialRegistry;
 import io.github.sweetzonzi.voxel_breach.core.ExplosionRimCarver;
+import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * VoxelBreach 纯逻辑单元测试（材质倍率、不可破坏保护与爆炸外缘半径计算）。
+ * VoxelBreach 纯逻辑单元测试（连续材质基线、数据驱动 JSON 解析与字段继承、统一伤害曲线、爆炸外缘半径）。
  */
 class VoxelBreachCoreTest {
 
     @Test
-    void hardnessAndTagsScaleRadiusAndDepthMonotonically() {
-        float glassR = BreachMaterialHelper.radiusMultiplierForHardness(0.3f, true, false);
-        float stoneR = BreachMaterialHelper.radiusMultiplierForHardness(1.5f, false, false);
-        float ironR = BreachMaterialHelper.radiusMultiplierForHardness(5.0f, false, true);
-        float obsidianR = BreachMaterialHelper.radiusMultiplierForHardness(50.0f, false, true);
-        float bedrockR = BreachMaterialHelper.radiusMultiplierForHardness(-1.0f, false, false);
+    void continuousMaterialCurveScalesSmoothlyAndAnchorsAtStone() {
+        float glassR = BreachMaterialHelper.baseRadiusMultiplier(0.3f, 0.3f);
+        float planksR = BreachMaterialHelper.baseRadiusMultiplier(2.0f, 3.0f);
+        float stoneR = BreachMaterialHelper.baseRadiusMultiplier(1.5f, 6.0f);
+        float ironR = BreachMaterialHelper.baseRadiusMultiplier(5.0f, 6.0f);
+        float obsidianR = BreachMaterialHelper.baseRadiusMultiplier(50.0f, 1200.0f);
 
-        assertTrue(glassR > stoneR && stoneR > ironR && ironR >= obsidianR);
-        assertEquals(0f, bedrockR, 1e-6f);
+        assertEquals(1.0f, stoneR, 1e-4f, "石头基线半径倍率应锚定在 1.0");
+        assertTrue(glassR > planksR && planksR > stoneR && stoneR > ironR && ironR > obsidianR);
+        assertEquals(0f, BreachMaterialHelper.baseRadiusMultiplier(-1.0f, 3600000f), 1e-6f);
 
-        float glassD = BreachMaterialHelper.depthMultiplierForHardness(0.3f, true, false);
-        float stoneD = BreachMaterialHelper.depthMultiplierForHardness(1.5f, false, false);
-        float obsidianD = BreachMaterialHelper.depthMultiplierForHardness(50.0f, false, true);
-        assertTrue(glassD > stoneD && stoneD > obsidianD && obsidianD > 0f);
-        assertEquals(0f, BreachMaterialHelper.depthMultiplierForHardness(-1.0f, false, false), 1e-6f);
+        float glassD = BreachMaterialHelper.baseDepthMultiplier(0.3f, 0.3f);
+        float stoneD = BreachMaterialHelper.baseDepthMultiplier(1.5f, 6.0f);
+        float ironD = BreachMaterialHelper.baseDepthMultiplier(5.0f, 6.0f);
+        float obsidianD = BreachMaterialHelper.baseDepthMultiplier(50.0f, 1200.0f);
+        assertEquals(1.0f, stoneD, 1e-4f, "石头基线深度倍率应锚定在 1.0");
+        assertTrue(glassD > stoneD && stoneD > ironD && ironD > obsidianD && obsidianD > 0f);
+        assertEquals(0f, BreachMaterialHelper.baseDepthMultiplier(-1.0f, 3600000f), 1e-6f);
+    }
+
+    @Test
+    void materialRuleParsingAndExactOverridesTagPerField() {
+        var tagJson = JsonParser.parseString("""
+            {
+              "blocks": ["#minecraft:ice", "#minecraft:snow"],
+              "radius_multiplier": 1.15,
+              "heat_multiplier": 0.0
+            }
+            """).getAsJsonObject();
+        var exactJson = JsonParser.parseString("""
+            {
+              "blocks": ["minecraft:blue_ice"],
+              "radius_multiplier": 0.75
+            }
+            """).getAsJsonObject();
+
+        var tagRule = BreachMaterialRegistry.parseRule(new ResourceLocation("test", "cold"), tagJson);
+        var exactRule = BreachMaterialRegistry.parseRule(new ResourceLocation("test", "blue_ice"), exactJson);
+        assertNotNull(tagRule);
+        assertNotNull(exactRule);
+        assertEquals(2, tagRule.targets().size());
+        assertTrue(Float.isNaN(tagRule.values().depthMultiplier()));
+
+        // 具体方块 ID 覆盖 radius_multiplier，同时继承 tag 层的 heat_multiplier=0.0 与默认 depth_multiplier=1.0
+        var resolved = BreachMaterialRegistry.resolveValues(List.of(tagRule.values()), List.of(exactRule.values()));
+        assertEquals(0.75f, resolved.radiusMultiplier(), 1e-5f);
+        assertEquals(1.0f, resolved.depthMultiplier(), 1e-5f);
+        assertEquals(0.0f, resolved.heatMultiplier(), 1e-5f);
+    }
+
+    @Test
+    void unifiedDamageCurveCoversPistolToTankWithSoftCap() {
+        var pistol = BreachDamageCurve.evaluate(5.0f, 1.0f, false, false);
+        var rifle = BreachDamageCurve.evaluate(12.0f, 1.0f, false, false);
+        var sniper = BreachDamageCurve.evaluate(45.0f, 1.0f, true, false);
+        var tank = BreachDamageCurve.evaluate(200.0f, 1.0f, true, false);
+        var mega = BreachDamageCurve.evaluate(5000.0f, 1.0f, true, false);
+        var incendiary = BreachDamageCurve.evaluate(8.0f, 1.0f, false, true);
+
+        assertTrue(pistol.entryRadius() < rifle.entryRadius());
+        assertTrue(rifle.entryRadius() < sniper.entryRadius());
+        assertTrue(sniper.entryRadius() < tank.entryRadius());
+        assertTrue(pistol.depth() < rifle.depth() && rifle.depth() < sniper.depth() && sniper.depth() < tank.depth());
+        assertEquals(0f, pistol.heat(), 1e-6f, "手枪不应触发红热发光");
+        assertTrue(sniper.heat() > 0f && tank.heat() > sniper.heat());
+        assertTrue(mega.entryRadius() <= 0.2101f && mega.depth() <= 2.601f, "极端高伤枪包应受软上限保护");
+        assertTrue(incendiary.heat() >= 0.85f && incendiary.scorch() >= 0.72f, "燃烧弹应显著抬高焦黑与红热");
     }
 
     @Test

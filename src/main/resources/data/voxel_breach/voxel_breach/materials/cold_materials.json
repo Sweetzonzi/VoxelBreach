@@ -1,0 +1,9 @@
+{
+  "blocks": [
+    "#minecraft:ice",
+    "#minecraft:snow",
+    "#minecraft:leaves",
+    "#minecraft:wool"
+  ],
+  "heat_multiplier": 0.0
+}

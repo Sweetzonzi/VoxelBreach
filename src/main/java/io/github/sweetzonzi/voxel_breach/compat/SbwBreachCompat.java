@@ -4,6 +4,7 @@ import io.github.sweetzonzi.voxel_breach.VoxelBreach;
 import io.github.sweetzonzi.voxel_breach.config.VoxelBreachServerConfig;
 import io.github.sweetzonzi.voxel_breach.core.BreachBudgetGuard;
 import io.github.sweetzonzi.voxel_breach.core.BreachCarveHelper;
+import io.github.sweetzonzi.voxel_breach.core.BreachDamageCurve;
 import io.github.sweetzonzi.voxel_breach.core.ExplosionRimCarver;
 import io.github.sweetzonzi.voxel_carve.api.TerrainVoxelDamage;
 import net.minecraft.core.BlockPos;
@@ -28,9 +29,9 @@ import java.lang.reflect.Field;
  * SuperbWarfare（SBW，1.20.1）纯事件软兼容模块（零 Mixin、零编译期硬依赖，兼容 {@code 0.8.8} / {@code 0.8.9.2} / {@code 0.8.10+}）。
  * <ul>
  *     <li>通过 {@code com.atsuishio.superbwarfare.api.event.ProjectileHitEvent$HitBlock} 捕获所有 SBW 枪弹、
- *         机炮、穿甲弹与火箭弹的方块命中（公开事件签名跨 {@code 0.8.8..0.8.10+} 稳定一致）；</li>
+ *         机炮、穿甲弹与火箭弹的方块命中，并经由统一的 {@link BreachDamageCurve} 换算为微体素弹孔；</li>
  *     <li>优先通过 {@code IBulletProperties}（{@code 0.8.9.2+}）读取精准伤害、爆炸半径与燃烧属性，
- *         在旧版 {@code 0.8.8} 下自动回退至速度/实体类型启发式参数；</li>
+ *         在旧版 {@code 0.8.8} 下自动回退至速度/实体类型估算；</li>
  *     <li>通过 {@link #tryHandleExplosion} 在 {@code ExplosionEvent.Detonate} 中识别 {@code CustomExplosion}：
  *         若 {@code toBlow} 非空（{@code 0.8.8}）走边界壳雕刻；若 {@code toBlow} 已被 tier-0 清空（{@code 0.8.9.2+}）
  *         则按 {@code getRadius()} 沿已炸出的空气-实心坑壁雕刻焦黑红热弹坑边缘。</li>
@@ -122,6 +123,9 @@ public final class SbwBreachCompat {
 
     /**
      * 判断投射物是否来自 SuperbWarfare（供原版处理器跳过重复处理）。
+     *
+     * @param projectile 投射物实体
+     * @return 是否为 SuperbWarfare 投射物
      */
     public static boolean isSbwProjectile(Projectile projectile) {
         if (!registered || projectile == null) return false;
@@ -133,6 +137,8 @@ public final class SbwBreachCompat {
     /**
      * 处理 SBW {@code CustomExplosion} 爆炸边缘微体素雕刻。
      *
+     * @param level     服务端世界
+     * @param explosion 爆炸实例
      * @return {@code true} 表示该爆炸是 SBW {@code CustomExplosion}（已处理或按配置跳过）；{@code false} 表示非 SBW 爆炸
      */
     public static boolean tryHandleExplosion(ServerLevel level, Explosion explosion) {
@@ -142,7 +148,7 @@ public final class SbwBreachCompat {
         if (!explosion.interactsWithBlocks()) return true;
         if (sbwExplosionDestroyConfig != null && !safeReadBool(sbwExplosionDestroyConfig, true)) return true;
 
-        float scale = VoxelBreachServerConfig.explosionRimScale() * VoxelBreachServerConfig.sbwRadiusScale();
+        float scale = VoxelBreachServerConfig.explosionRimScale();
         if (!explosion.getToBlow().isEmpty()) {
             // 0.8.8 路径：toBlow 尚未清空，直接走 O(|表面积|) 外边界壳雕刻
             ExplosionRimCarver.carveFromToBlow(level, explosion.getPosition(), explosion.getToBlow(), scale);
@@ -209,50 +215,13 @@ public final class SbwBreachCompat {
                 if (BreachBudgetGuard.acquireBlockBudget(level, 3) <= 0) return;
             }
 
-            float scale = VoxelBreachServerConfig.sbwRadiusScale();
-            float entryRadius;
-            float exitRadius;
-            float depth;
-            float scorch;
-            float heat;
-
-            if (damage < 18.0f) {
-                // 步枪 / 轻机枪
-                float t = Math.min(1.0f, Math.max(0f, (damage - 5.0f) / 13.0f));
-                entryRadius = (0.048f + 0.025f * t) * scale;
-                exitRadius = (0.056f + 0.032f * t) * scale;
-                depth = 0.35f + 0.45f * t;
-                scorch = 0.05f + 0.14f * t;
-                heat = 0f;
-            } else if (damage < 75.0f) {
-                // 重机枪 / 20~30mm 机炮 / 小口径穿甲弹
-                float t = (damage - 18.0f) / 57.0f;
-                entryRadius = (0.085f + 0.055f * t) * scale;
-                exitRadius = (0.115f + 0.085f * t) * scale;
-                depth = 0.85f + 0.65f * t;
-                scorch = 0.24f + 0.28f * t;
-                heat = 0.25f + 0.42f * t;
-            } else {
-                // 坦克主炮穿甲弹 / 高能反装甲弹
-                float t = Math.min(1.0f, (damage - 75.0f) / 160.0f);
-                entryRadius = (0.140f + 0.065f * t) * scale;
-                exitRadius = (0.210f + 0.130f * t) * scale;
-                depth = 1.45f + 0.85f * t;
-                scorch = 0.46f + 0.32f * t;
-                heat = 0.62f + 0.32f * t;
-            }
-
-            if (penetrating) {
-                depth *= 1.25f;
-            }
-            if (fiery) {
-                scorch = Math.max(scorch, 0.72f);
-                heat = Math.max(heat, 0.85f);
-            }
-
+            BreachDamageCurve.ProjectileParams params = BreachDamageCurve.evaluate(
+                damage, VoxelBreachServerConfig.projectileCarveScale(), penetrating, fiery
+            );
             BreachCarveHelper.carveProjectilePenetration(
                 level, pos, state, hitVec, projectile.getDeltaMovement(), face,
-                entryRadius, exitRadius, depth, 0.35f, scorch, heat
+                params.entryRadius(), params.exitRadius(), params.depth(),
+                params.roughness(), params.scorch(), params.heat()
             );
         } catch (Throwable t) {
             VoxelBreach.LOGGER.debug("Error handling SBW ProjectileHitEvent.HitBlock: {}", t.toString());

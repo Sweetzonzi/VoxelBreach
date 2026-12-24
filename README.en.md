@@ -2,24 +2,24 @@
 
 [中文文档](./README.md)
 
-**VoxelBreach** is a drop-in sub-voxel terrain destruction mod powered by [VoxelCarve](https://github.com/Sweetzonzi/VoxelCarve). It brings 8×8×8 sub-voxel bullet holes, glowing scorch marks, and jagged explosion crater rims to vanilla combat as well as popular firearm and military vehicle mods. `VoxelCarve` is bundled via Jar-in-Jar, so players only need to drop `VoxelBreach` into `mods/`.
+**VoxelBreach** is a drop-in sub-voxel terrain destruction mod powered by [VoxelCarve](https://github.com/Sweetzonzi/VoxelCarve). It brings 16×16×16 sub-voxel bullet holes, glowing scorch marks, and jagged explosion crater rims to vanilla combat as well as popular firearm and military vehicle mods. `VoxelCarve` is bundled via Jar-in-Jar, so players only need to drop `VoxelBreach` into `mods/`.
 
 ## Features
 
 - **Vanilla Combat Destruction**
-  - **Explosion Crater Rims**: TNT, Creepers, End Crystals, beds, and standard Forge explosions carve jagged, scorched sub-voxel rims into surviving blocks around the crater.
+  - **Explosion Crater Rims**: TNT, Creepers, End Crystals, beds, and standard explosions carve jagged, scorched sub-voxel rims into surviving blocks around the crater.
   - **Fireballs & Wither Skulls**: Ghast fireballs, Blaze fireballs, and Wither skulls carve hot, glowing craters that cool down into scorched stone.
   - **High-Speed Arrows & Tridents**: Fast impacts leave subtle cold kinetic chips on block surfaces.
 - **TaCZ (Timeless and Classics Zero) Soft Compatibility**
-  - Automatically carves damage-scaled bullet holes on `1.20.1`, with hot/glowing edges for high-caliber rounds.
+  - Automatically carves bullet holes scaled by a unified continuous damage curve, with hot/glowing edges for heavy rounds.
   - Automatically yields when `tacz_ballistic` is present to avoid duplicate carving (overridable in config).
 - **SuperbWarfare (SBW) Soft Compatibility**
   - Supports public `0.8.8`, `0.8.9.2`, and `0.8.10+` out of the box, covering kinetic projectiles, penetrating rounds, incendiary/dragon-breath rounds, and `CustomExplosion` crater rims.
 - **Zero Mixins & Zero Hard Dependencies**
-  - Built purely on Forge events and runtime `MethodHandles` soft bindings. Works standalone in vanilla worlds without TaCZ or SuperbWarfare installed.
-- **Data-Driven Block Tags**
-  - Tune carving sensitivity with `#voxel_breach:fragile` and `#voxel_breach:reinforced`.
-  - Fully respects VoxelCarve's `#voxel_carve:uncarvable` blacklist, `#voxel_carve:carvable` whitelist mode, and progressive recovery settings.
+  - Built purely on event listeners and runtime `MethodHandles` soft bindings. Works standalone in vanilla worlds without TaCZ or SuperbWarfare installed.
+- **Continuous Material Baseline + Data-Driven Overrides**
+  - All vanilla and modded blocks automatically scale smoothly from their hardness (`destroySpeed`) and blast resistance (`explosionResistance`).
+  - Customize radius, depth, or heat multipliers for any block ID or `#tag` via `data/<namespace>/voxel_breach/materials/*.json`, alongside VoxelCarve's `#voxel_carve:uncarvable` / `#voxel_carve:carvable` block filters and progressive recovery.
 
 ## Installation
 
@@ -33,26 +33,33 @@ Located in `<world>/serverconfig/voxel_breach-server.toml`:
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `vanilla.explosionRimCarving` | `true` | Carve scorched sub-voxel rims on surviving blocks around explosions |
-| `vanilla.explosionRimScale` | `1.0` | Radius multiplier for explosion rim carving (`0.2 ~ 3.0`) |
-| `vanilla.fireballCarving` | `true` | Carve glowing craters for Ghast fireballs, Blaze fireballs, and Wither skulls |
-| `vanilla.arrowChipCarving` | `true` | Carve subtle kinetic chips for fast arrows and tridents |
-| `tacz.enabled` | `true` | Enable TaCZ firearm integration |
-| `tacz.forceWithTaczBallistic` | `false` | Force TaCZ integration even if `tacz_ballistic` is installed |
-| `tacz.radiusScale` | `1.0` | Radius multiplier for TaCZ bullet holes (`0.2 ~ 3.0`) |
-| `superbwarfare.enabled` | `true` | Enable SuperbWarfare integration |
-| `superbwarfare.radiusScale` | `1.0` | Radius multiplier for SuperbWarfare impacts and explosions (`0.2 ~ 3.0`) |
+| `general.explosionRimCarving` | `true` | Carve scorched sub-voxel rims on surviving blocks around explosions |
+| `general.explosionRimScale` | `1.0` | Global radius multiplier for explosion rim carving (`0.2 ~ 3.0`) |
+| `general.projectileCarveScale` | `1.0` | Global radius multiplier for projectile bullet holes across vanilla, TaCZ, and SuperbWarfare (`0.2 ~ 3.0`) |
+| `general.fireballCarving` | `true` | Carve glowing craters for Ghast fireballs, Blaze fireballs, and Wither skulls |
+| `general.arrowChipCarving` | `true` | Carve subtle kinetic chips for fast arrows and tridents |
+| `compat.taczEnabled` | `true` | Enable TaCZ firearm integration |
+| `compat.taczForceWithBallistic` | `false` | Force TaCZ integration even if `tacz_ballistic` is installed |
+| `compat.superbwarfareEnabled` | `true` | Enable SuperbWarfare integration |
 
 > Recovery timing, damage persistence, and block whitelist/blacklist mode are configured in `voxel_carve-server.toml`.
 
-## Data Pack Tags
+## Data-Driven Material Rules
 
-Modpack authors can customize material response and carvable blocks via data packs:
+Modpack authors can add or override `data/<namespace>/voxel_breach/materials/<name>.json` (hot-reloadable via `/reload`):
 
-- `data/voxel_breach/tags/blocks/fragile.json` (`#voxel_breach:fragile`): Deeper carving on softer/brittle blocks (bricks, sandstone, planks, terracotta, glass, etc.).
-- `data/voxel_breach/tags/blocks/reinforced.json` (`#voxel_breach:reinforced`): Shallower carving on reinforced blocks (obsidian, reinforced deepslate, metal blocks, etc.).
-- `data/voxel_carve/tags/blocks/uncarvable.json` (`#voxel_carve:uncarvable`): Blocks that can never be carved.
-- `data/voxel_carve/tags/blocks/carvable.json` (`#voxel_carve:carvable`): Whitelist used when `useBlockWhitelist = true` in `voxel_carve-server.toml`.
+```json
+{
+  "blocks": ["#minecraft:ice", "#minecraft:snow", "#minecraft:leaves", "#minecraft:wool"],
+  "radius_multiplier": 1.0,
+  "depth_multiplier": 1.0,
+  "heat_multiplier": 0.0
+}
+```
+
+- All three multiplier fields are optional (omitted fields inherit lower-tier rules or default to `1.0`) and multiply onto the continuous hardness/blast-resistance baseline.
+- Files at the same resource path follow standard Minecraft data pack override priority; across distinct files, **exact block IDs take precedence over `#tag` rules** per field.
+- For complete block exclusion or whitelist mode, use VoxelCarve's `#voxel_carve:uncarvable` and `#voxel_carve:carvable` block tags.
 
 ## License
 
