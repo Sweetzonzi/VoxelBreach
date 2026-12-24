@@ -4,6 +4,12 @@
 
 **VoxelBreach** is a drop-in sub-voxel terrain destruction mod powered by [VoxelCarve](https://github.com/Sweetzonzi/VoxelCarve). It brings 16×16×16 sub-voxel bullet holes, glowing scorch marks, and jagged explosion crater rims to vanilla combat as well as popular firearm and military vehicle mods. `VoxelCarve` is bundled via Jar-in-Jar, so players only need to drop `VoxelBreach` into `mods/`.
 
+## Showcase
+
+| Vanilla TNT Crater Rim & Cooling | SuperbWarfare Firearms (Brick / Stone / Iron) | SuperbWarfare Vehicle Autocannon & Tank Shell |
+|---|---|---|
+| ![TNT Sub-Voxel Crater Rim](./docs/media/tnt_crater_rim.gif) | ![SBW Firearms & Molten Iron Glow](./docs/media/sbw_firearms.gif) | ![M1A2 Tank Breaching Bunker](./docs/media/sbw_vehicle_cannon.gif) |
+
 ## Features
 
 - **Vanilla Combat Destruction**

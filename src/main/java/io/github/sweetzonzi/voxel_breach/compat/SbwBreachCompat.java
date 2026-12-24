@@ -68,6 +68,7 @@ public final class SbwBreachCompat {
     private static @Nullable MethodHandle mhFastGetExplosionRadius;
 
     private static @Nullable Class<?> customExplosionClass;
+    private static volatile boolean explosionConfigResolved = false;
     private static @Nullable ModConfigSpec.BooleanValue sbwExplosionDestroyConfig;
 
     private SbwBreachCompat() {
@@ -113,18 +114,6 @@ public final class SbwBreachCompat {
 
             customExplosionClass = tryLoadClass("com.atsuishio.superbwarfare.tools.CustomExplosion");
 
-            Class<?> expConfigClass = tryLoadClass("com.atsuishio.superbwarfare.config.server.ExplosionConfig");
-            if (expConfigClass != null) {
-                try {
-                    Field f = expConfigClass.getField("EXPLOSION_DESTROY");
-                    Object val = f.get(null);
-                    if (val instanceof ModConfigSpec.BooleanValue bv) {
-                        sbwExplosionDestroyConfig = bv;
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-
             Class<? extends Event> eventClass = (Class<? extends Event>) hitBlockEventClass;
             NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, eventClass, SbwBreachCompat::onProjectileHitBlock);
             registered = true;
@@ -165,7 +154,7 @@ public final class SbwBreachCompat {
         if (ceClass == null || !ceClass.isInstance(explosion)) return false;
         if (!VoxelBreachServerConfig.isSbwEnabled()) return true;
         if (!explosion.interactsWithBlocks()) return true;
-        if (sbwExplosionDestroyConfig != null && !safeReadBool(sbwExplosionDestroyConfig, true)) return true;
+        if (!isSbwExplosionDestroyEnabled()) return true;
 
         float scale = VoxelBreachServerConfig.explosionRimScale();
         Vec3 origin = explosion.center();
@@ -222,7 +211,7 @@ public final class SbwBreachCompat {
                 }
             }
 
-            boolean sbwDestroyOn = sbwExplosionDestroyConfig == null || safeReadBool(sbwExplosionDestroyConfig, true);
+            boolean sbwDestroyOn = isSbwExplosionDestroyEnabled();
             if (explosionRadius >= 1.8f && sbwDestroyOn) {
                 return;
             }
@@ -273,6 +262,24 @@ public final class SbwBreachCompat {
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    private static boolean isSbwExplosionDestroyEnabled() {
+        if (!explosionConfigResolved) {
+            explosionConfigResolved = true;
+            Class<?> expConfigClass = tryLoadClass("com.atsuishio.superbwarfare.config.server.ExplosionConfig");
+            if (expConfigClass != null) {
+                try {
+                    Field f = expConfigClass.getField("EXPLOSION_DESTROY");
+                    Object val = f.get(null);
+                    if (val instanceof ModConfigSpec.BooleanValue bv) {
+                        sbwExplosionDestroyConfig = bv;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return sbwExplosionDestroyConfig == null || safeReadBool(sbwExplosionDestroyConfig, true);
     }
 
     private static boolean safeReadBool(ModConfigSpec.BooleanValue val, boolean fallback) {

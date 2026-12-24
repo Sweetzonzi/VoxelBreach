@@ -9,6 +9,7 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,8 +18,8 @@ import org.slf4j.LoggerFactory;
  * VoxelBreach 模组入口（1.21.1 NeoForge）。
  * <p>
  * 基于 {@code VoxelCarve} 微体素破坏引擎，为原版爆炸与投射物、TaCZ 与 SuperbWarfare 提供开箱即用的
- * {@code 16×16×16} 地形破壁、弹孔穿透、焦黑烟熏与红热冷却效果。所有第三方联动均采用延迟软绑定，
- * 未安装对应模组时零类加载、零 Mixin 侵入。
+ * {@code 16×16×16} 地形破壁、弹孔穿透、焦黑烟熏与红热冷却效果。所有第三方联动均在 {@link FMLCommonSetupEvent}
+ * 阶段延迟软绑定，绝不干扰上游模组构造期与配置构建；未安装对应模组时零类加载、零 Mixin 侵入。
  */
 @Mod(VoxelBreach.MOD_ID)
 public final class VoxelBreach {
@@ -37,9 +38,11 @@ public final class VoxelBreach {
      */
     public VoxelBreach(IEventBus modEventBus, ModContainer modContainer) {
         modContainer.registerConfig(ModConfig.Type.SERVER, VoxelBreachServerConfig.SPEC);
-
         NeoForge.EVENT_BUS.register(VanillaBreachHandler.class);
+        modEventBus.addListener(VoxelBreach::onCommonSetup);
+    }
 
+    private static void onCommonSetup(FMLCommonSetupEvent event) {
         ModList modList = ModList.get();
         if (modList.isLoaded("tacz")) {
             TaczBreachCompat.tryRegister(modList.isLoaded("tacz_ballistic"));

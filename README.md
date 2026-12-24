@@ -4,6 +4,12 @@
 
 **VoxelBreach** 是一款基于 [VoxelCarve](https://github.com/Sweetzonzi/VoxelCarve) 的开箱即用微体素战损模组。它为原版战斗以及主流现代枪械/载具模组接入 16×16×16 网格级弹孔、灼烧破口与爆炸边缘崩碎效果，并随包内置 `VoxelCarve`（Jar-in-Jar），玩家直接放入 `mods/` 即可生效。
 
+## 实机效果演示
+
+| 原版 TNT 爆炸破口与红热冷却 | SuperbWarfare 轻武器（砖 / 石砖 / 铁块） | SuperbWarfare 载具机炮与坦克主炮 |
+|---|---|---|
+| ![TNT 爆炸边缘微体素破口](./docs/media/tnt_crater_rim.gif) | ![SBW 轻武器弹孔与金属红热](./docs/media/sbw_firearms.gif) | ![M1A2 坦克轰击堡垒墙](./docs/media/sbw_vehicle_cannon.gif) |
+
 ## 核心特性
 
 - **原版战斗微体素战损**
