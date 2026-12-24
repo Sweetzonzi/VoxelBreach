@@ -6,9 +6,15 @@
 
 ## 实机效果演示
 
-| 原版 TNT 爆炸破口与红热冷却 | SuperbWarfare 轻武器（透光穿孔 / 半砖 / 砖墙） | SuperbWarfare 载具机炮与坦克主炮 |
+| 原版 TNT 爆炸破口与向心冷却 | SuperbWarfare 轻武器（透光穿孔 / 半砖 / 砖墙） | SuperbWarfare 载具机炮与坦克主炮 |
 |---|---|---|
 | ![TNT 爆炸边缘微体素破口](./docs/media/tnt_crater_rim.gif) | ![SBW 轻武器 3D 透光穿孔与边缘缺口](./docs/media/sbw_firearms.gif) | ![M1A2 坦克轰击堡垒墙](./docs/media/sbw_vehicle_cannon.gif) |
+
+### 光影兼容性实测（`Sodium + Iris + BSL` 同场景确定性对照）
+
+> 左：原版光照（`Sodium 0.6.13`）｜右：光影开启（`Iris 1.8.8 + BSL v8.2.09`）——完全一致的确定性破口与机位，16³ 微体素实时阴影、穿孔透光光斑与黑体红热泛光均可正常工作。
+
+![原版光照与 Iris+BSL 光影同场景对比](./docs/media/shader_compat_bsl.gif)
 
 ## 核心特性
 

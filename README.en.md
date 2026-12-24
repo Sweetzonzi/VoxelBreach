@@ -6,9 +6,15 @@
 
 ## Showcase
 
-| Vanilla TNT Crater Rim & Cooling | SuperbWarfare Firearms (See-Through Wood / Slabs / Brick) | SuperbWarfare Vehicle Autocannon & Tank Shell |
+| Vanilla TNT Crater Rim & Inward Cooling | SuperbWarfare Firearms (See-Through Wood / Slabs / Brick) | SuperbWarfare Vehicle Autocannon & Tank Shell |
 |---|---|---|
 | ![TNT Sub-Voxel Crater Rim](./docs/media/tnt_crater_rim.gif) | ![SBW Firearms 3D See-Through Bullet Holes](./docs/media/sbw_firearms.gif) | ![M1A2 Tank Breaching Bunker](./docs/media/sbw_vehicle_cannon.gif) |
+
+### Shader Compatibility (`Sodium + Iris + BSL`, Identical Deterministic Breach)
+
+> Left: Vanilla Lighting (`Sodium 0.6.13`) | Right: Shaders Enabled (`Iris 1.8.8 + BSL v8.2.09`) — identical deterministic geometry, camera, and seed (`42`), showing real-time 16³ micro-voxel shadows, sunlight projection through carved holes, and HDR blackbody bloom.
+
+![Vanilla vs Iris+BSL shader comparison](./docs/media/shader_compat_bsl.gif)
 
 ## Features
 
