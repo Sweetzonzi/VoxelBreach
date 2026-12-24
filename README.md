@@ -6,9 +6,9 @@
 
 ## 实机效果演示
 
-| 原版 TNT 爆炸破口与红热冷却 | SuperbWarfare 轻武器（砖 / 石砖 / 铁块） | SuperbWarfare 载具机炮与坦克主炮 |
+| 原版 TNT 爆炸破口与红热冷却 | SuperbWarfare 轻武器（透光穿孔 / 半砖 / 砖墙） | SuperbWarfare 载具机炮与坦克主炮 |
 |---|---|---|
-| ![TNT 爆炸边缘微体素破口](./docs/media/tnt_crater_rim.gif) | ![SBW 轻武器弹孔与金属红热](./docs/media/sbw_firearms.gif) | ![M1A2 坦克轰击堡垒墙](./docs/media/sbw_vehicle_cannon.gif) |
+| ![TNT 爆炸边缘微体素破口](./docs/media/tnt_crater_rim.gif) | ![SBW 轻武器 3D 透光穿孔与边缘缺口](./docs/media/sbw_firearms.gif) | ![M1A2 坦克轰击堡垒墙](./docs/media/sbw_vehicle_cannon.gif) |
 
 ## 核心特性
 
