@@ -1,0 +1,37 @@
+publishing {
+    publications {
+        register('mavenJava', MavenPublication) {
+            artifactId = "${mod_id}-${minecraft_version}-forge"
+            artifact(tasks.named('reobfJar'))
+            pom {
+                name = mod_name
+                description = mod_description
+                url = 'https://github.com/Sweetzonzi/VoxelBreach'
+                licenses {
+                    license {
+                        name = mod_license
+                    }
+                }
+                developers {
+                    developer {
+                        id = 'sweetzonzi'
+                        name = mod_authors
+                    }
+                }
+            }
+        }
+    }
+    repositories {
+        maven {
+            url = "https://maven.sighs.cc/repository/maven-releases/"
+            credentials {
+                username = System.getenv("VOXELBREACH_MAVEN_USER") ?: System.getenv("BALLISTICS_MAVEN_USER")
+                password = System.getenv("VOXELBREACH_MAVEN_PASS") ?: System.getenv("BALLISTICS_MAVEN_PASS")
+            }
+        }
+    }
+}
+
+tasks.withType(GenerateModuleMetadata).configureEach {
+    enabled = false
+}

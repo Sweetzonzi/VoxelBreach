@@ -1,0 +1,127 @@
+package io.github.sweetzonzi.voxel_breach.gametest;
+
+import io.github.sweetzonzi.voxel_breach.VoxelBreach;
+import io.github.sweetzonzi.voxel_breach.core.BreachBudgetGuard;
+import io.github.sweetzonzi.voxel_breach.core.ExplosionRimCarver;
+import io.github.sweetzonzi.voxel_carve.api.TerrainVoxelDamage;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.projectile.SmallFireball;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+
+/**
+ * VoxelBreach 1.20.1 Forge 真服务端 GameTest：
+ * 1. 原版爆炸（ExplosionEvent.Detonate）自动在外围存活砖块上雕刻微体素弹坑边缘；
+ * 2. 原版烈焰弹命中自动留下微体素灼烧弹坑；
+ * 3. 无 toBlow 暴露坑壁路径（模拟 SBW 0.8.9.2 CustomExplosion）正确沿空气-实心坑壁雕刻；
+ * 4. 单 tick 预算上限与同方块轻武器连发冷却护栏生效。
+ */
+@GameTestHolder(VoxelBreach.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class VoxelBreachGameTest {
+
+    private static final String TEMPLATE = "empty_platform";
+
+    @GameTest(template = TEMPLATE, batch = "voxelBreachExplosion", timeoutTicks = 60)
+    public static void vanillaExplosionCarvesSurvivingCraterRim(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        for (int dx = 0; dx <= 4; dx++) {
+            for (int dy = 1; dy <= 3; dy++) {
+                for (int dz = 0; dz <= 4; dz++) {
+                    helper.setBlock(dx, dy, dz, Blocks.STONE_BRICKS);
+                }
+            }
+        }
+        // 中央留一个爆心格，让小当量爆炸炸掉内圈并在外围砖墙上留下参差微体素边缘
+        helper.setBlock(2, 2, 2, Blocks.AIR);
+        BlockPos center = helper.absolutePos(new BlockPos(2, 2, 2));
+
+        level.explode(null, center.getX() + 0.5, center.getY() + 0.5, center.getZ() + 0.5, 2.2f, Level.ExplosionInteraction.TNT);
+
+        int damagedSurvivors = 0;
+        for (int dx = 0; dx <= 4; dx++) {
+            for (int dy = 1; dy <= 3; dy++) {
+                for (int dz = 0; dz <= 4; dz++) {
+                    BlockPos p = helper.absolutePos(new BlockPos(dx, dy, dz));
+                    if (!level.getBlockState(p).isAir() && TerrainVoxelDamage.hasDamage(level, p)) {
+                        damagedSurvivors++;
+                    }
+                }
+            }
+        }
+        helper.assertTrue(damagedSurvivors > 0, "原版爆炸应在炸坑外围存活方块上留下微体素边缘，实际 damagedSurvivors=" + damagedSurvivors);
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE, batch = "voxelBreachFireball", timeoutTicks = 80)
+    public static void vanillaFireballCarvesScorchedImpact(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        for (int dx = 0; dx <= 4; dx++) {
+            for (int dy = 1; dy <= 3; dy++) {
+                for (int dz = 0; dz <= 4; dz++) {
+                    helper.setBlock(dx, dy, dz, Blocks.AIR);
+                }
+            }
+        }
+        BlockPos wallPos = helper.absolutePos(new BlockPos(2, 2, 3));
+        helper.setBlock(2, 2, 3, Blocks.BRICKS);
+
+        SmallFireball fb = new SmallFireball(EntityType.SMALL_FIREBALL, level);
+        fb.setPos(wallPos.getX() + 0.5, wallPos.getY() + 0.5, wallPos.getZ() - 1.2);
+        fb.setDeltaMovement(0.0, 0.0, 0.5);
+        level.addFreshEntity(fb);
+
+        helper.succeedWhen(() -> helper.assertTrue(
+            TerrainVoxelDamage.hasDamage(level, wallPos),
+            "原版烈焰弹命中砖块后应产生微体素灼烧弹坑"
+        ));
+    }
+
+    @GameTest(template = TEMPLATE, batch = "voxelBreachExposedShell", timeoutTicks = 40)
+    public static void exposedShellCarverHandlesPreClearedCustomExplosion(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        for (int dx = 0; dx <= 4; dx++) {
+            for (int dy = 1; dy <= 3; dy++) {
+                for (int dz = 0; dz <= 4; dz++) {
+                    helper.setBlock(dx, dy, dz, Blocks.BRICKS);
+                }
+            }
+        }
+        // 模拟 SBW 0.8.9.2 CustomExplosion 已预先炸空内腔（1x1x1 空腔）
+        helper.setBlock(2, 2, 2, Blocks.AIR);
+        BlockPos center = helper.absolutePos(new BlockPos(2, 2, 2));
+
+        int carved = ExplosionRimCarver.carveExposedShellAround(
+            level, new Vec3(center.getX() + 0.5, center.getY() + 0.5, center.getZ() + 0.5), 1.8f, 1.0f
+        );
+        helper.assertTrue(carved > 0, "暴露坑壁雕刻器应对相邻空气腔体的砖块执行微体素雕刻");
+        helper.assertTrue(
+            TerrainVoxelDamage.hasDamage(level, center.north())
+                || TerrainVoxelDamage.hasDamage(level, center.south())
+                || TerrainVoxelDamage.hasDamage(level, center.east()),
+            "邻接坑壁的砖块应带有微体素损伤"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE, batch = "voxelBreachBudget", timeoutTicks = 40)
+    public static void budgetGuardEnforcesTickCapAndSameBlockCooldown(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BreachBudgetGuard.clear(level);
+
+        long key = helper.absolutePos(new BlockPos(1, 2, 1)).asLong();
+        helper.assertTrue(BreachBudgetGuard.tryAcquireLightHit(level, key, 2, 10), "首次命中应放行");
+        helper.assertTrue(!BreachBudgetGuard.tryAcquireLightHit(level, key, 2, 10), "同 tick 同块二次命中应被节流");
+        helper.assertTrue(BreachBudgetGuard.acquireBlockBudget(level, 20, 10) == 9, "同 tick 剩余配额应精确扣减为 9");
+        helper.assertTrue(BreachBudgetGuard.acquireBlockBudget(level, 5, 10) == 0, "配额耗尽后同 tick 应返回 0");
+        BreachBudgetGuard.clear(level);
+        helper.succeed();
+    }
+}

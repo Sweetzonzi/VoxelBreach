@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:leaves",
+    "#minecraft:wool",
+    "#minecraft:ice",
+    "#forge:glass",
+    "#forge:glass_panes",
+    "minecraft:clay",
+    "minecraft:terracotta"
+  ]
+}

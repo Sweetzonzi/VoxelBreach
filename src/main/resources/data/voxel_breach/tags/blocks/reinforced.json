@@ -1,0 +1,14 @@
+{
+  "replace": false,
+  "values": [
+    "#forge:storage_blocks/iron",
+    "#forge:storage_blocks/copper",
+    "#forge:storage_blocks/gold",
+    "#forge:storage_blocks/diamond",
+    "#forge:storage_blocks/netherite",
+    "minecraft:obsidian",
+    "minecraft:crying_obsidian",
+    "minecraft:ancient_debris",
+    "minecraft:reinforced_deepslate"
+  ]
+}
