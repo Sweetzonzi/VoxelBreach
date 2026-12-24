@@ -6,9 +6,9 @@
 
 ## Showcase
 
-| Vanilla TNT Crater Rim & Cooling | SuperbWarfare Firearms (Brick / Stone / Iron) | SuperbWarfare Vehicle Autocannon & Tank Shell |
+| Vanilla TNT Crater Rim & Cooling | SuperbWarfare Firearms (See-Through Wood / Slabs / Brick) | SuperbWarfare Vehicle Autocannon & Tank Shell |
 |---|---|---|
-| ![TNT Sub-Voxel Crater Rim](./docs/media/tnt_crater_rim.gif) | ![SBW Firearms & Molten Iron Glow](./docs/media/sbw_firearms.gif) | ![M1A2 Tank Breaching Bunker](./docs/media/sbw_vehicle_cannon.gif) |
+| ![TNT Sub-Voxel Crater Rim](./docs/media/tnt_crater_rim.gif) | ![SBW Firearms 3D See-Through Bullet Holes](./docs/media/sbw_firearms.gif) | ![M1A2 Tank Breaching Bunker](./docs/media/sbw_vehicle_cannon.gif) |
 
 ## Features
 

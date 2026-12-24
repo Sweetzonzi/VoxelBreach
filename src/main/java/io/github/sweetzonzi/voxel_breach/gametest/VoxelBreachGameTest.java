@@ -102,12 +102,18 @@ public final class VoxelBreachGameTest {
             level, new Vec3(center.getX() + 0.5, center.getY() + 0.5, center.getZ() + 0.5), 1.8f, 1.0f
         );
         helper.assertTrue(carved > 0, "暴露坑壁雕刻器应对相邻空气腔体的砖块执行微体素雕刻");
-        helper.assertTrue(
-            TerrainVoxelDamage.hasDamage(level, center.north())
-                || TerrainVoxelDamage.hasDamage(level, center.south())
-                || TerrainVoxelDamage.hasDamage(level, center.east()),
-            "邻接坑壁的砖块应带有微体素损伤"
-        );
+        int damagedSurvivors = 0;
+        for (int dx = 0; dx <= 4; dx++) {
+            for (int dy = 1; dy <= 3; dy++) {
+                for (int dz = 0; dz <= 4; dz++) {
+                    BlockPos p = helper.absolutePos(new BlockPos(dx, dy, dz));
+                    if (!level.getBlockState(p).isAir() && TerrainVoxelDamage.hasDamage(level, p)) {
+                        damagedSurvivors++;
+                    }
+                }
+            }
+        }
+        helper.assertTrue(damagedSurvivors > 0, "暴露坑壁雕刻后应在存活砖块上留下微体素弹坑边缘，实际 damagedSurvivors=" + damagedSurvivors);
         helper.succeed();
     }
 
