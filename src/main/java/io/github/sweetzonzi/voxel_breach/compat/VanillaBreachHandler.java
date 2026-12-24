@@ -34,7 +34,7 @@ import net.neoforged.neoforge.event.level.LevelEvent;
  *         （含 TaCZ 爆炸弹）的炸坑外围存活方块上雕刻参差焦黑红热弹坑边缘；对 SBW {@code CustomExplosion}
  *         自动路由至 {@link SbwBreachCompat}；</li>
  *     <li>{@link ProjectileImpactEvent}：原版大小火球/凋灵之首留下焦黑红热撞击坑，高速箭矢/三叉戟留下细小冷动能表皮弹痕；</li>
- *     <li>{@link LevelEvent.Unload}：清理对应维度的单 tick 预算与冷却状态。</li>
+ *     <li>{@link LevelEvent.Unload}：清理对应维度的单 tick 预算状态。</li>
  * </ul>
  */
 public final class VanillaBreachHandler {
@@ -114,7 +114,7 @@ public final class VanillaBreachHandler {
 
         if (projectile instanceof SmallFireball) {
             if (!VoxelBreachServerConfig.isVanillaFireballEnabled()) return;
-            if (!BreachBudgetGuard.tryAcquireLightHit(level, pos)) return;
+            if (BreachBudgetGuard.acquireBlockBudget(level, 1) <= 0) return;
             BreachCarveHelper.carveImpactSphere(
                 level, pos, state, hitLoc,
                 0.15f * scale, 0.45f, 0.72f, 0.80f, true
@@ -126,7 +126,7 @@ public final class VanillaBreachHandler {
             if (!VoxelBreachServerConfig.isVanillaArrowChipEnabled()) return;
             double speedSqr = projectile.getDeltaMovement().lengthSqr();
             if (speedSqr < 1.44) return;
-            if (!BreachBudgetGuard.tryAcquireLightHit(level, pos)) return;
+            if (BreachBudgetGuard.acquireBlockBudget(level, 1) <= 0) return;
             float speed = (float) Math.sqrt(speedSqr);
             float baseRadius = ((projectile instanceof ThrownTrident)
                 ? Math.min(0.085f, 0.055f + speed * 0.008f)

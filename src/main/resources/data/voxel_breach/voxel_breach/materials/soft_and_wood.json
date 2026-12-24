@@ -6,9 +6,17 @@
     "#minecraft:logs",
     "#minecraft:wooden_slabs",
     "#minecraft:wooden_stairs",
+    "#minecraft:wooden_fences",
+    "#minecraft:fence_gates",
+    "#minecraft:wooden_doors",
+    "#minecraft:wooden_trapdoors",
+    "#minecraft:wooden_pressure_plates",
     "#minecraft:wool",
+    "#minecraft:leaves",
+    "#minecraft:snow",
     "minecraft:gravel",
     "minecraft:clay"
   ],
+  "depth_multiplier": 1.9,
   "surface_style": "chipped"
 }

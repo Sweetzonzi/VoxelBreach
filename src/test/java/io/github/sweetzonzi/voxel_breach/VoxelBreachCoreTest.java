@@ -1,12 +1,16 @@
 package io.github.sweetzonzi.voxel_breach;
 
 import com.google.gson.JsonParser;
+import io.github.sweetzonzi.voxel_breach.compat.SbwBreachCompat;
 import io.github.sweetzonzi.voxel_breach.core.BreachDamageCurve;
 import io.github.sweetzonzi.voxel_breach.core.BreachMaterialHelper;
 import io.github.sweetzonzi.voxel_breach.core.BreachMaterialRegistry;
 import io.github.sweetzonzi.voxel_breach.core.ExplosionRimCarver;
+import io.github.sweetzonzi.voxel_breach.core.ProjectilePenetrationHandler;
 import io.github.sweetzonzi.voxel_carve.api.VoxelSurfaceStyle;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -122,5 +126,76 @@ class VoxelBreachCoreTest {
         assertTrue(hardWall.radius() < wall1.radius(), "更硬材质的表皮削切应更浅");
         // 单暴露面壁块削切球不应穿透到方块背面（保留厚实外壳贴合后排实心块）
         assertTrue(wall1.radius() - wall1.centerOffset() < 0.45f, "单暴露面壁块切深应小于半格以保留后壁壳层");
+    }
+
+    @Test
+    void unitCubeExitDistanceMatchesAxialDiagonalAndPartialBlocks() {
+        BlockPos pos = new BlockPos(10, 64, 5);
+        assertEquals(1.0, ProjectilePenetrationHandler.computeUnitCubeExitDistance(
+            pos, new Vec3(10.0, 64.5, 5.5), new Vec3(1, 0, 0)), 1e-6);
+        assertEquals(0.625, ProjectilePenetrationHandler.computeUnitCubeExitDistance(
+            pos, new Vec3(10.375, 64.5, 5.5), new Vec3(1, 0, 0)), 1e-6);
+        assertEquals(Math.sqrt(2.0), ProjectilePenetrationHandler.computeUnitCubeExitDistance(
+            pos, new Vec3(10.0, 64.5, 5.0), new Vec3(1, 0, 1).normalize()), 1e-6);
+        assertEquals(1.0, ProjectilePenetrationHandler.computeUnitCubeExitDistance(
+            pos, new Vec3(10.5, 64.5, 6.0), new Vec3(0, 0, -1)), 1e-6);
+    }
+
+    @Test
+    void penetrationRetentionCurvesAreMonotonicAndBounded() {
+        assertEquals(ProjectilePenetrationHandler.MIN_DAMAGE_RETENTION,
+            ProjectilePenetrationHandler.computeDamageRetention(0f), 1e-6f);
+        assertEquals(1.0f, ProjectilePenetrationHandler.computeDamageRetention(1f), 1e-6f);
+        assertTrue(ProjectilePenetrationHandler.computeDamageRetention(0.25f)
+            < ProjectilePenetrationHandler.computeDamageRetention(0.60f));
+        assertTrue(ProjectilePenetrationHandler.computeDamageRetention(0.60f)
+            < ProjectilePenetrationHandler.computeDamageRetention(0.90f));
+
+        assertEquals(ProjectilePenetrationHandler.MIN_SPEED_RETENTION,
+            ProjectilePenetrationHandler.computeSpeedRetention(0f), 1e-6f);
+        assertEquals(1.0f, ProjectilePenetrationHandler.computeSpeedRetention(1f), 1e-6f);
+        assertTrue(ProjectilePenetrationHandler.computeSpeedRetention(0.25f)
+            < ProjectilePenetrationHandler.computeSpeedRetention(0.75f));
+
+        float capPistol = ProjectilePenetrationHandler.computeInitialCapacity(
+            BreachDamageCurve.evaluate(6f, 1f, false, false).depth());
+        float capRifle = ProjectilePenetrationHandler.computeInitialCapacity(
+            BreachDamageCurve.evaluate(9f, 1f, false, false).depth());
+        float capSniper = ProjectilePenetrationHandler.computeInitialCapacity(
+            BreachDamageCurve.evaluate(40f, 1f, false, false).depth());
+        float capHeavy = ProjectilePenetrationHandler.computeInitialCapacity(
+            BreachDamageCurve.evaluate(75f, 1f, false, false).depth());
+        assertTrue(capPistol < capRifle && capRifle < capSniper && capSniper < capHeavy);
+        assertEquals(capRifle * 2.0f,
+            ProjectilePenetrationHandler.computeInitialCapacity(
+                BreachDamageCurve.evaluate(9f, 1f, false, false).depth(), 2.0f),
+            1e-5f, "初始穿透容量应按 penetrationScale 线性缩放");
+    }
+
+    @Test
+    void sbwExposedFieldRadiusSeparatesAutocannonApHeTankApAndTankHe() {
+        // 25mm/30mm 机炮 AP（R=2, D=8 -> coreReach=0.84, baseForce=0.102）：不产生爆炸弹坑
+        assertEquals(0f, ExplosionRimCarver.computeExposedFieldRadius(0.84f, 0.102f, 0.5f, 1.0f), 1e-6f);
+
+        // 25mm/30mm 机炮 HE（R=5, D=18 -> coreReach=2.10, baseForce=0.576）：泥土紧凑小坑(~1.1m)，石头浅擦痕(<0.8m)，铁块 0
+        float acHeDirt = ExplosionRimCarver.computeExposedFieldRadius(2.10f, 0.576f, 0.5f, 1.0f);
+        float acHeStone = ExplosionRimCarver.computeExposedFieldRadius(2.10f, 0.576f, 1.5f, 1.0f);
+        float acHeIron = ExplosionRimCarver.computeExposedFieldRadius(2.10f, 0.576f, 15.0f, 1.0f);
+        assertTrue(acHeDirt > 0.9f && acHeDirt < 1.5f, "30mm HE 泥土坑半径应紧凑，实际=" + acHeDirt);
+        assertTrue(acHeStone > 0.3f && acHeStone < 0.8f, "30mm HE 石头仅浅表微坑，实际=" + acHeStone);
+        assertEquals(0f, acHeIron, 1e-6f, "30mm HE 不应炸伤铁块");
+
+        // 坦克 AP 停弹（R=4, D=80, AP 0.6x -> coreReach=1.01, baseForce=1.23）vs 坦克 HE（R=10, D=120 -> coreReach=4.20, baseForce=7.68）
+        float tankApDirt = ExplosionRimCarver.computeExposedFieldRadius(1.01f, 1.23f, 0.5f, 1.0f);
+        float tankHeDirt = ExplosionRimCarver.computeExposedFieldRadius(4.20f, 7.68f, 0.5f, 1.0f);
+        float tankHeObsidian = ExplosionRimCarver.computeExposedFieldRadius(4.20f, 7.68f, 50.0f, 1.0f);
+        assertTrue(tankApDirt > 1.0f && tankApDirt < 1.8f, "坦克 AP 停弹坑应紧凑，实际=" + tankApDirt);
+        assertTrue(tankHeDirt > 4.0f && tankHeDirt > tankApDirt * 2.5f, "坦克 HE 应显著大于坦克 AP");
+        assertEquals(0f, tankHeObsidian, 1e-6f, "坦克 HE 不应误伤黑曜石");
+
+        // 机炮 AP vs HE 判别
+        assertTrue(SbwBreachCompat.isAutocannonAp(65f, 8f, 2f), "BMP-2/LAV-25 30mm AP 应识别为机炮 AP");
+        assertTrue(SbwBreachCompat.isAutocannonAp(35f, 10f, 4f), "A-10A 30mm 应识别为机炮 AP");
+        assertFalse(SbwBreachCompat.isAutocannonAp(15f, 18f, 5f), "30mm HE 不应误判为机炮 AP");
     }
 }

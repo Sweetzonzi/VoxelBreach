@@ -3,11 +3,12 @@ package io.github.sweetzonzi.voxel_breach.compat;
 import io.github.sweetzonzi.voxel_breach.VoxelBreach;
 import io.github.sweetzonzi.voxel_breach.config.VoxelBreachServerConfig;
 import io.github.sweetzonzi.voxel_breach.core.BreachBudgetGuard;
-import io.github.sweetzonzi.voxel_breach.core.BreachCarveHelper;
 import io.github.sweetzonzi.voxel_breach.core.BreachDamageCurve;
+import io.github.sweetzonzi.voxel_breach.core.ProjectilePenetrationHandler;
 import io.github.sweetzonzi.voxel_carve.api.TerrainVoxelDamage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -15,7 +16,10 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.ICancellableEvent;
+import net.neoforged.fml.LogicalSide;
 import net.neoforged.neoforge.common.NeoForge;
+import org.jetbrains.annotations.Nullable;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -23,10 +27,14 @@ import java.lang.invoke.MethodType;
 
 /**
  * TaCZ（Timeless and Classics Zero，1.21.1 NeoForge）纯事件软兼容模块（零 Mixin、零编译期硬依赖）。
- * <p>
- * 监听 {@code com.tacz.guns.api.event.server.AmmoHitBlockEvent}，通过统一的 {@link BreachDamageCurve}
- * 将距离衰减后的子弹伤害映射为微体素弹孔；若同时安装了 {@code tacz_ballistic} 且未开启强制覆写则自动礼让。
- * TaCZ 爆炸弹药走标准 NeoForge {@code ExplosionEvent.Detonate}，自动由 {@link VanillaBreachHandler} 承接。
+ * <ul>
+ *     <li>监听 {@code com.tacz.guns.api.event.server.AmmoHitBlockEvent}，经由 {@link ProjectilePenetrationHandler}
+ *         评估真实微体素厚度与剩余穿透能力：击穿时取消命中事件、重定位至出口处并衰减速度继续飞行；
+ *         未击穿时雕刻盲孔并允许子弹按原逻辑停止或引爆；</li>
+ *     <li>监听 {@code com.tacz.guns.api.event.common.EntityHurtByGunEvent$Pre}，在不覆写 TaCZ 内部
+ *         {@code shotDamageMultiplier} / {@code damageModifier} 的前提下，按累计穿透保留率缩放穿墙后的实体伤害；</li>
+ *     <li>若同时安装了 {@code tacz_ballistic} 且未开启强制覆写则自动礼让；爆炸弹药仍走 {@code ExplosionEvent.Detonate}。</li>
+ * </ul>
  */
 public final class TaczBreachCompat {
 
@@ -39,6 +47,12 @@ public final class TaczBreachCompat {
     private static MethodHandle mhGetState;
     private static MethodHandle mhGetAmmo;
     private static MethodHandle mhGetDamage;
+
+    // EntityHurtByGunEvent$Pre（用于按累计穿透保留率缩放实体伤害）
+    private static @Nullable MethodHandle mhHurtGetSide;
+    private static @Nullable MethodHandle mhHurtGetBullet;
+    private static @Nullable MethodHandle mhHurtGetBaseAmount;
+    private static @Nullable MethodHandle mhHurtSetBaseAmount;
 
     private TaczBreachCompat() {
     }
@@ -66,15 +80,36 @@ public final class TaczBreachCompat {
 
             Class<? extends Event> eventClass = (Class<? extends Event>) rawEventClass;
             NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, eventClass, TaczBreachCompat::onAmmoHitBlock);
+
+            boolean hurtBound = tryBindHurtEvent(lookup);
             registered = true;
 
             if (taczBallisticLoaded) {
                 VoxelBreach.LOGGER.info("Detected tacz_ballistic: VoxelBreach TaCZ module will auto-yield unless taczForceWithBallistic=true.");
             } else {
-                VoxelBreach.LOGGER.info("Registered VoxelBreach TaCZ soft compatibility (AmmoHitBlockEvent).");
+                VoxelBreach.LOGGER.info("Registered VoxelBreach TaCZ soft compatibility (AmmoHitBlockEvent, EntityHurtPre={}).", hurtBound);
             }
         } catch (Throwable t) {
             VoxelBreach.LOGGER.warn("Failed to bind TaCZ soft compatibility; skipping TaCZ module: {}", t.toString());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static boolean tryBindHurtEvent(MethodHandles.Lookup lookup) {
+        try {
+            Class<?> hurtPreClass = Class.forName("com.tacz.guns.api.event.common.EntityHurtByGunEvent$Pre");
+            if (!Event.class.isAssignableFrom(hurtPreClass)) return false;
+            mhHurtGetSide = lookup.findVirtual(hurtPreClass, "getLogicalSide", MethodType.methodType(LogicalSide.class));
+            mhHurtGetBullet = lookup.findVirtual(hurtPreClass, "getBullet", MethodType.methodType(Entity.class));
+            mhHurtGetBaseAmount = lookup.findVirtual(hurtPreClass, "getBaseAmount", MethodType.methodType(float.class));
+            mhHurtSetBaseAmount = lookup.findVirtual(hurtPreClass, "setBaseAmount", MethodType.methodType(void.class, float.class));
+
+            Class<? extends Event> hurtEventClass = (Class<? extends Event>) hurtPreClass;
+            NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, hurtEventClass, TaczBreachCompat::onEntityHurtByGunPre);
+            return true;
+        } catch (Throwable t) {
+            VoxelBreach.LOGGER.warn("Failed to bind TaCZ EntityHurtByGunEvent.Pre; wall-bang damage attenuation disabled: {}", t.toString());
+            return false;
         }
     }
 
@@ -100,7 +135,7 @@ public final class TaczBreachCompat {
             BlockHitResult hit = (BlockHitResult) mhGetHitResult.invoke(event);
             BlockState state = (BlockState) mhGetState.invoke(event);
             Object ammo = mhGetAmmo.invoke(event);
-            if (hit == null || state == null || ammo == null) return;
+            if (hit == null || state == null || !(ammo instanceof Projectile bullet)) return;
 
             BlockPos pos = hit.getBlockPos();
             if (!TerrainVoxelDamage.isBlockCarvable(level, pos, state)) return;
@@ -108,24 +143,48 @@ public final class TaczBreachCompat {
             Vec3 hitLoc = hit.getLocation();
             float rawDamage = Math.max(1.0f, (float) mhGetDamage.invoke(ammo, hitLoc));
             float effectiveDamage = BreachDamageCurve.normalizeDamage(rawDamage, VoxelBreachServerConfig.projectileDamageScale());
-            Vec3 velocity = (ammo instanceof Projectile proj) ? proj.getDeltaMovement() : Vec3.ZERO;
+            Vec3 velocity = bullet.getDeltaMovement();
 
-            if (effectiveDamage < 20.0f) {
-                if (!BreachBudgetGuard.tryAcquireLightHit(level, pos)) return;
-            } else {
-                if (BreachBudgetGuard.acquireBlockBudget(level, 2) <= 0) return;
+            boolean canCarve = BreachBudgetGuard.acquireBlockBudget(level, effectiveDamage < 20.0f ? 1 : 2) > 0;
+            boolean allowThrough = VoxelBreachServerConfig.isPenetrationEnabled()
+                && event instanceof ICancellableEvent
+                && mhHurtSetBaseAmount != null;
+
+            ProjectilePenetrationHandler.Outcome outcome = ProjectilePenetrationHandler.evaluateAndCarve(
+                level, bullet, pos, state, hitLoc, velocity, hit.getDirection(),
+                effectiveDamage, false, false, allowThrough, canCarve
+            );
+            if (outcome.penetrated() && outcome.exitPoint() != null && outcome.newVelocity() != null) {
+                // EntityKineticBullet.tick() 在 onBulletTick() 返回后执行 setPos(pos + getDeltaMovement())
+                // 先设置新速度，再将位置回退一个新速度步长，本 tick 结束时恰好落在 exitPoint
+                Vec3 newVel = outcome.newVelocity();
+                bullet.setDeltaMovement(newVel);
+                bullet.setPos(outcome.exitPoint().subtract(newVel));
+                ((ICancellableEvent) event).setCanceled(true);
             }
-
-            BreachDamageCurve.ProjectileParams params = BreachDamageCurve.evaluate(
-                effectiveDamage, VoxelBreachServerConfig.projectileCarveScale(), false, false
-            );
-            BreachCarveHelper.carveProjectilePenetration(
-                level, pos, state, hitLoc, velocity, hit.getDirection(),
-                params.entryRadius(), params.exitRadius(), params.depth(),
-                params.roughness(), params.scorch(), params.heat()
-            );
         } catch (Throwable t) {
             VoxelBreach.LOGGER.debug("Error handling TaCZ AmmoHitBlockEvent: {}", t.toString());
+        }
+    }
+
+    private static void onEntityHurtByGunPre(Event event) {
+        if (!VoxelBreachServerConfig.isTaczEnabled()) return;
+        if (yieldedToBallistic && !VoxelBreachServerConfig.isTaczForceWithBallistic()) return;
+        if (mhHurtGetSide == null || mhHurtGetBullet == null || mhHurtGetBaseAmount == null || mhHurtSetBaseAmount == null) {
+            return;
+        }
+        try {
+            LogicalSide side = (LogicalSide) mhHurtGetSide.invoke(event);
+            if (side == null || !side.isServer()) return;
+            Entity bullet = (Entity) mhHurtGetBullet.invoke(event);
+            float retention = ProjectilePenetrationHandler.getDamageRetention(bullet);
+            if (retention >= 0.999f) return;
+            float baseAmount = (float) mhHurtGetBaseAmount.invoke(event);
+            if (baseAmount > 0f) {
+                mhHurtSetBaseAmount.invoke(event, baseAmount * retention);
+            }
+        } catch (Throwable t) {
+            VoxelBreach.LOGGER.debug("Error scaling TaCZ wall-bang damage in EntityHurtByGunEvent.Pre: {}", t.toString());
         }
     }
 }

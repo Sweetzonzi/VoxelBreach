@@ -4,6 +4,10 @@
   "package": "io.github.sweetzonzi.voxel_breach.mixin",
   "plugin": "io.github.sweetzonzi.voxel_breach.mixin.VoxelBreachMixinPlugin",
   "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "SbwSmallCannonShellMixin",
+    "SbwRayBeamMixin"
+  ],
   "client": [
     "SbwBulletDecalMixin",
     "TaczBulletHoleMixin"
