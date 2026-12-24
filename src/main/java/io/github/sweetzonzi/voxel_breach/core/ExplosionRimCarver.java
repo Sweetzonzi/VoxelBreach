@@ -148,7 +148,7 @@ public final class ExplosionRimCarver {
 
         List<BlockPos> confirmedCore = new ArrayList<>(Math.max(8, toBlow.size() - skinCandidates.size()));
         for (BlockPos pos : toBlow) {
-            if (!skinSet.contains(pos.asLong())) {
+            if (!skinSet.contains(pos.asLong()) && !level.getBlockState(pos).isAir()) {
                 confirmedCore.add(pos);
             }
         }
@@ -192,7 +192,7 @@ public final class ExplosionRimCarver {
             VoxelFieldCarve field = sharedFieldBuilder.targets(entry.getValue()).build();
             VoxelCarveProfile profile = VoxelCarveProfile.blast(0.52f, seed)
                 .withScorch(0.68f)
-                .withHeat(0.58f)
+                .withHeat(0.82f)
                 .withSurface(entry.getKey());
             VoxelFieldResult result = TerrainVoxelDamage.carveField(level, field, profile);
             handledAll.addAll(result.handledPositions());
