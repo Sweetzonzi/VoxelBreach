@@ -8,6 +8,11 @@ plugins {
 version = mod_version
 group = mod_group_id
 
+def compatTestEnabled = findProperty('compatTest')?.toString()?.toBoolean() ?: false
+def compatMixinExport = findProperty('compatMixinExport')?.toString()?.toBoolean() ?: false
+def compatSkipTacz = findProperty('compatSkipTacz')?.toString()?.toBoolean() ?: false
+def compatSbwJar = findProperty('compatSbwJar')?.toString()
+
 repositories {
     mavenLocal()
     mavenCentral()
@@ -17,6 +22,30 @@ repositories {
     }
     maven {
         url = 'https://maven.neoforged.net/releases'
+    }
+    if (compatTestEnabled) {
+        maven {
+            name = 'Modrinth'
+            url = 'https://api.modrinth.com/maven'
+            content { includeGroup 'maven.modrinth' }
+        }
+        maven {
+            name = 'CurseMaven'
+            url = 'https://cursemaven.com'
+            content { includeGroup 'curse.maven' }
+        }
+        maven {
+            name = 'KotlinForForge'
+            url = 'https://thedarkcolour.github.io/KotlinForForge/'
+            content { includeGroup 'thedarkcolour' }
+        }
+        if (compatSbwJar) {
+            def sbwFile = file(compatSbwJar)
+            flatDir {
+                name = 'CompatLocalSbw'
+                dirs sbwFile.parentFile
+            }
+        }
     }
 }
 
@@ -49,6 +78,9 @@ legacyForge {
         gameTestServer {
             type = "gameTestServer"
             systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
+            if (compatMixinExport) {
+                systemProperty 'mixin.debug.export', 'true'
+            }
         }
 
         configureEach {
@@ -80,6 +112,20 @@ dependencies {
     compileOnly 'org.jetbrains:annotations:24.1.0'
     modImplementation "io.github.sweetzonzi:voxel_carve-${minecraft_version}-forge:${voxel_carve_version}"
     jarJar "io.github.sweetzonzi:voxel_carve-${minecraft_version}-forge:${voxel_carve_version}"
+
+    if (compatTestEnabled) {
+        runtimeOnly 'thedarkcolour:kotlinforforge:4.11.0'
+        if (!compatSkipTacz) {
+            modRuntimeOnly(findProperty('compatTaczSpec')?.toString() ?: 'maven.modrinth:timeless-and-classics-zero:AZ6eoM0j')
+        }
+        if (compatSbwJar) {
+            def sbwFile = file(compatSbwJar)
+            def sbwBaseName = sbwFile.name.endsWith('.jar') ? sbwFile.name.substring(0, sbwFile.name.length() - 4) : sbwFile.name
+            modRuntimeOnly(name: sbwBaseName, ext: 'jar')
+        } else {
+            modRuntimeOnly(findProperty('compatSbwSpec')?.toString() ?: 'maven.modrinth:superb-warfare:81Iyv9ao')
+        }
+    }
 
     testCompileOnly 'org.jetbrains:annotations:24.1.0'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
