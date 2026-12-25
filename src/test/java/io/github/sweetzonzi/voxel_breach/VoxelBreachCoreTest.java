@@ -13,6 +13,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -192,5 +194,69 @@ class VoxelBreachCoreTest {
         assertTrue(SbwBreachCompat.isAutocannonAp(65f, 8f, 2f), "BMP-2/LAV-25 30mm AP 应识别为机炮 AP");
         assertTrue(SbwBreachCompat.isAutocannonAp(35f, 10f, 4f), "A-10A 30mm 应识别为机炮 AP");
         assertFalse(SbwBreachCompat.isAutocannonAp(15f, 18f, 5f), "30mm HE 不应误判为机炮 AP");
+    }
+
+    public record JavaRecordParams(String label) {
+    }
+
+    public static final class KotlinJvmRecordStyleParams {
+        public final String label;
+
+        public KotlinJvmRecordStyleParams(String label) {
+            this.label = label;
+        }
+    }
+
+    public static final class ProjInfoGetterItemId {
+        public String getItemId() {
+            return "ray";
+        }
+
+        public String getId() {
+            return "fallback";
+        }
+    }
+
+    public static final class ProjInfoFieldItemId {
+        public final String itemId = "ray";
+
+        public String getId() {
+            return "fallback";
+        }
+    }
+
+    public static final class ProjInfoGetterIdOnly {
+        public String getId() {
+            return "ray";
+        }
+    }
+
+    public static final class ProjInfoFieldTypeOnly {
+        public final String type = "ray";
+    }
+
+    @Test
+    void sbwReflectionHelpersSupportJavaRecordAndKotlinStyleBindings() throws Throwable {
+        MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+
+        MethodHandle javaHandle = SbwBreachCompat.tryFindMemberGetter(lookup, JavaRecordParams.class, "label", String.class);
+        MethodHandle kotlinHandle = SbwBreachCompat.tryFindMemberGetter(lookup, KotlinJvmRecordStyleParams.class, "label", String.class);
+        assertNotNull(javaHandle);
+        assertNotNull(kotlinHandle);
+        assertEquals("java", (String) javaHandle.invoke(new JavaRecordParams("java")));
+        assertEquals("kotlin", (String) kotlinHandle.invoke(new KotlinJvmRecordStyleParams("kotlin")));
+        assertNull(SbwBreachCompat.tryFindMemberGetter(lookup, KotlinJvmRecordStyleParams.class, "missing", String.class));
+
+        assertEquals("ray", (String) SbwBreachCompat.resolveProjectileInfoIdHandle(lookup, ProjInfoGetterItemId.class)
+            .invoke(new ProjInfoGetterItemId()));
+        assertEquals("ray", (String) SbwBreachCompat.resolveProjectileInfoIdHandle(lookup, ProjInfoFieldItemId.class)
+            .invoke(new ProjInfoFieldItemId()));
+        assertEquals("ray", (String) SbwBreachCompat.resolveProjectileInfoIdHandle(lookup, ProjInfoGetterIdOnly.class)
+            .invoke(new ProjInfoGetterIdOnly()));
+        assertEquals("ray", (String) SbwBreachCompat.resolveProjectileInfoIdHandle(lookup, ProjInfoFieldTypeOnly.class)
+            .invoke(new ProjInfoFieldTypeOnly()));
+
+        assertNull(SbwBreachCompat.firstNonNull(null, null));
+        assertSame(kotlinHandle, SbwBreachCompat.firstNonNull(null, kotlinHandle, javaHandle));
     }
 }

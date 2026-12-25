@@ -88,6 +88,7 @@ public final class SbwBreachCompat {
 
     private static @Nullable Class<?> smallCannonShellClass;
     private static @Nullable MethodHandle mhSmallCannonCauseExplode;
+    private static boolean smallCannonApReady = false;
 
     private static @Nullable Class<?> cannonShellClass;
     private static @Nullable MethodHandle mhCannonGetType;
@@ -161,16 +162,34 @@ public final class SbwBreachCompat {
 
             fastThrowableClass = tryLoadClass("com.atsuishio.superbwarfare.entity.projectile.FastThrowableProjectile");
             if (fastThrowableClass != null) {
-                mhFastGetDamage = tryFindGetter(lookup, fastThrowableClass, "damage", float.class);
-                mhFastSetDamage = tryFindFieldSetter(lookup, fastThrowableClass, "damage", float.class);
-                mhFastGetExplosionDamage = tryFindGetter(lookup, fastThrowableClass, "explosionDamage", float.class);
-                mhFastGetExplosionRadius = tryFindGetter(lookup, fastThrowableClass, "explosionRadius", float.class);
+                mhFastGetDamage = firstNonNull(
+                    tryFindVirtual(lookup, fastThrowableClass, "getDamage", float.class),
+                    tryFindGetter(lookup, fastThrowableClass, "damage", float.class)
+                );
+                mhFastSetDamage = firstNonNull(
+                    tryFindSetter(lookup, fastThrowableClass, "setDamage", float.class),
+                    tryFindFieldSetter(lookup, fastThrowableClass, "damage", float.class)
+                );
+                mhFastGetExplosionDamage = firstNonNull(
+                    tryFindVirtual(lookup, fastThrowableClass, "getExplosionDamage", float.class),
+                    tryFindGetter(lookup, fastThrowableClass, "explosionDamage", float.class)
+                );
+                mhFastGetExplosionRadius = firstNonNull(
+                    tryFindVirtual(lookup, fastThrowableClass, "getExplosionRadius", float.class),
+                    tryFindGetter(lookup, fastThrowableClass, "explosionRadius", float.class)
+                );
             }
 
             smallCannonShellClass = tryLoadClass("com.atsuishio.superbwarfare.entity.projectile.SmallCannonShellEntity");
             if (smallCannonShellClass != null) {
                 mhSmallCannonCauseExplode = tryFindDeclaredMethod(smallCannonShellClass, "causeExplode", Vec3.class, boolean.class);
             }
+            smallCannonApReady = smallCannonShellClass != null
+                && mhFastGetDamage != null
+                && mhFastSetDamage != null
+                && mhFastGetExplosionDamage != null
+                && mhFastGetExplosionRadius != null
+                && mhSmallCannonCauseExplode != null;
 
             cannonShellClass = tryLoadClass("com.atsuishio.superbwarfare.entity.projectile.CannonShellEntity");
             if (cannonShellClass != null) {
@@ -203,7 +222,7 @@ public final class SbwBreachCompat {
                 projectileEntityClass != null,
                 fastThrowableClass != null,
                 mhProjSetDamage != null && (mhPropsExplosionDamage != null || mhProjExplosionDamage != null),
-                smallCannonShellClass != null && mhFastSetDamage != null && mhSmallCannonCauseExplode != null,
+                smallCannonApReady,
                 rayBound
             );
         } catch (Throwable t) {
@@ -421,11 +440,26 @@ public final class SbwBreachCompat {
                 }
             }
 
+            if (!penetrating && isCannonApShell(projectile)) {
+                penetrating = true;
+            }
+
             boolean sbwDestroyOn = isSbwExplosionDestroyEnabled();
             float sbwBaseForce = 0.0064f * explosionRadius * explosionDamage;
             // 仅当 SBW 爆炸具备真实破块冲击力（如 30mm HE / 坦克 HE / 迫击炮 / 火箭弹）时让位于爆炸体积场，
             // 25mm/30mm 机炮 AP（explosionDamage=8, baseForce≈0.10）等动能弹照常雕刻紧凑弹孔
             if (sbwDestroyOn && !isCannonApShell(projectile) && sbwBaseForce >= 0.45f) {
+                return;
+            }
+
+            // 0.8.9.2+ / 0.8.10+ 中 FastThrowableProjectile#onHitBlock 会先派发 ProjectileHitEvent$HitBlock 再调用
+            // SmallCannonShellEntity#afterHitBlock；机炮 AP 就绪时由 SbwSmallCannonShellMixin 统一接管，避免双雕
+            if (smallCannonApReady
+                && smallCannonShellClass != null
+                && smallCannonShellClass.isInstance(projectile)
+                && sbwDestroyOn
+                && VoxelBreachServerConfig.isPenetrationEnabled()
+                && isAutocannonAp(damage, explosionDamage, explosionRadius)) {
                 return;
             }
 
@@ -481,14 +515,20 @@ public final class SbwBreachCompat {
 
             mhShootPreGetParams = lookup.findVirtual(shootPreClass, "getParameters", MethodType.methodType(paramsClass));
             mhShootPostGetParams = lookup.findVirtual(shootPostClass, "getParameters", MethodType.methodType(paramsClass));
-            mhParamsLevel = lookup.findVirtual(paramsClass, "level", MethodType.methodType(ServerLevel.class));
-            mhParamsShooter = lookup.findVirtual(paramsClass, "shooter", MethodType.methodType(Entity.class));
-            mhParamsAmmoSupplier = lookup.findVirtual(paramsClass, "ammoSupplier", MethodType.methodType(Entity.class));
-            mhParamsShootPos = lookup.findVirtual(paramsClass, "shootPosition", MethodType.methodType(Vec3.class));
-            mhParamsShootDir = lookup.findVirtual(paramsClass, "shootDirection", MethodType.methodType(Vec3.class));
-            mhParamsData = lookup.findVirtual(paramsClass, "data", MethodType.methodType(gunDataClass));
+            mhParamsLevel = tryFindMemberGetter(lookup, paramsClass, "level", ServerLevel.class);
+            mhParamsShooter = tryFindMemberGetter(lookup, paramsClass, "shooter", Entity.class);
+            mhParamsAmmoSupplier = tryFindMemberGetter(lookup, paramsClass, "ammoSupplier", Entity.class);
+            mhParamsShootPos = tryFindMemberGetter(lookup, paramsClass, "shootPosition", Vec3.class);
+            mhParamsShootDir = tryFindMemberGetter(lookup, paramsClass, "shootDirection", Vec3.class);
+            mhParamsData = tryFindMemberGetter(lookup, paramsClass, "data", gunDataClass);
             mhGunDataGet = lookup.findVirtual(gunDataClass, "get", MethodType.methodType(Object.class, gunPropClass));
-            mhProjInfoType = lookup.findGetter(projInfoClass, "type", String.class);
+            mhProjInfoType = resolveProjectileInfoIdHandle(lookup, projInfoClass);
+
+            if (mhParamsLevel == null || mhParamsShooter == null || mhParamsAmmoSupplier == null
+                || mhParamsShootPos == null || mhParamsShootDir == null || mhParamsData == null
+                || mhProjInfoType == null) {
+                return false;
+            }
 
             gunPropProjectile = tryReadStaticField(gunPropClass, "PROJECTILE");
             gunPropDamage = tryReadStaticField(gunPropClass, "DAMAGE");
@@ -583,7 +623,7 @@ public final class SbwBreachCompat {
         Object projInfo = mhGunDataGet.invoke(data, gunPropProjectile);
         if (projInfo == null) return null;
         String projType = (String) mhProjInfoType.invoke(projInfo);
-        if (!"ray".equalsIgnoreCase(projType)) return null;
+        if (projType == null || !"ray".equalsIgnoreCase(projType.trim())) return null;
 
         Object rawDmgObj = mhGunDataGet.invoke(data, gunPropDamage);
         float rawDamage = rawDmgObj instanceof Number n ? n.floatValue() : 0f;
@@ -857,6 +897,34 @@ public final class SbwBreachCompat {
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    public static @Nullable MethodHandle firstNonNull(@Nullable MethodHandle... handles) {
+        if (handles == null) return null;
+        for (MethodHandle h : handles) {
+            if (h != null) return h;
+        }
+        return null;
+    }
+
+    public static @Nullable MethodHandle tryFindMemberGetter(
+        MethodHandles.Lookup lookup, Class<?> owner, String name, Class<?> type
+    ) {
+        return firstNonNull(
+            tryFindVirtual(lookup, owner, name, type),
+            tryFindGetter(lookup, owner, name, type)
+        );
+    }
+
+    public static @Nullable MethodHandle resolveProjectileInfoIdHandle(
+        MethodHandles.Lookup lookup, Class<?> projInfoClass
+    ) {
+        return firstNonNull(
+            tryFindVirtual(lookup, projInfoClass, "getItemId", String.class),
+            tryFindGetter(lookup, projInfoClass, "itemId", String.class),
+            tryFindVirtual(lookup, projInfoClass, "getId", String.class),
+            tryFindGetter(lookup, projInfoClass, "type", String.class)
+        );
     }
 
     private static @Nullable MethodHandle tryFindVirtual(
